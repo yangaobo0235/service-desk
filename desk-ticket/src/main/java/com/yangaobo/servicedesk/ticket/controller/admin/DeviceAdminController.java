@@ -1,5 +1,9 @@
 package com.yangaobo.servicedesk.ticket.controller.admin;
 
+import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
+import com.yangaobo.servicedesk.ticket.model.form.support.ServiceEventsForm;
+import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceEventVO;
+import com.yangaobo.servicedesk.ticket.model.form.support.ServiceStatusForm;
 import com.yangaobo.servicedesk.common.base.IdForm;
 import com.yangaobo.servicedesk.common.base.IdVersionForm;
 import com.yangaobo.servicedesk.common.base.PageVO;
@@ -77,8 +81,15 @@ public class DeviceAdminController {
      */
     @Operation(summary = "执行device的retire动作，资源授权由服务层逐次核对。")
     @PostMapping("/retire")
-    public Result<DeviceVO> retire(@Valid @RequestBody IdVersionForm form) {
+    public Result<DeviceVO> retire(@Valid @RequestBody ServiceStatusForm form) {
         DeviceVO data = businessService.retire(currentActor.requireIdentity(), form);
         return Result.success(data);
+    }
+    private final ICatalogEventService audit;
+
+    /** 读取所选资源在当前授权范围内的维护历史。 */
+    @PostMapping("/events")
+    public Result<PageVO<ServiceEventVO>> events(@Valid @RequestBody ServiceEventsForm form) {
+        return Result.success(audit.resourceEvents(currentActor.requireIdentity(), form, false));
     }
 }

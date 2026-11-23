@@ -36,9 +36,9 @@ public class ServiceItemVO implements Serializable {
     private String serviceCode;
 
     /**
-     * TERMINAL / PRINTING / NETWORK / OFFICE_SOFTWARE。
+     * TERMINAL / TEACHING_AV / NETWORK / TEACHING_SOFTWARE。
      */
-    @Schema(description = "TERMINAL / PRINTING / NETWORK / OFFICE_SOFTWARE。")
+    @Schema(description = "TERMINAL / TEACHING_AV / NETWORK / TEACHING_SOFTWARE。")
     private String category;
 
     /**
@@ -93,4 +93,8 @@ public class ServiceItemVO implements Serializable {
             example = "1")
     @JsonSerialize(using = DecimalStringSerializer.class)
     private Long rowVersion;
+    /** 可受理的课堂或机房类型。 */
+    private String roomScope;
+    /** 负责分流的值班队列。 */
+    private String dutyQueue;
 }

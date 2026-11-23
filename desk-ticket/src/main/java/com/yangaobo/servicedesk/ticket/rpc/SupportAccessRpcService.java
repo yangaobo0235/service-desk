@@ -98,6 +98,7 @@ public class SupportAccessRpcService extends SupportAccessServiceGrpc.SupportAcc
                 () -> {
                     var form = form(request.getActor());
                     form.setPurpose(request.getPurpose());
+                    form.setRoomId(request.hasRoomId() ? request.getRoomId() : null);
                     form.setServiceItemId(request.hasServiceItemId() ? request.getServiceItemId() : null);
                     form.setDeviceId(request.hasDeviceId() ? request.getDeviceId() : null);
                     form.setEnvironment(environment(request.getEnvironment()));
@@ -251,6 +252,9 @@ public class SupportAccessRpcService extends SupportAccessServiceGrpc.SupportAcc
                         .setEnvironment(environment(value.getEnvironment()));
         if (value.getServiceItemId() != null) result.setServiceItemId(value.getServiceItemId());
         if (value.getDeviceId() != null) result.setDeviceId(value.getDeviceId());
+        if (value.getRoomId() != null) result.setRoomId(value.getRoomId());
+        if (value.getTeachingImpact() != null) result.setTeachingImpact(value.getTeachingImpact());
+        if (value.getRetestOutcome() != null) result.setRetestOutcome(value.getRetestOutcome());
         if (value.getProductModelId() != null) result.setProductModelId(value.getProductModelId());
         if (value.getTicketId() != null) result.setTicketId(value.getTicketId());
         if (value.getTicketRowVersion() != null) result.setTicketRowVersion(value.getTicketRowVersion());

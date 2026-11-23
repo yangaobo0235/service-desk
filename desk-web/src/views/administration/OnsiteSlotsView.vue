@@ -21,6 +21,8 @@ const rows = ref<OnsiteSlot[]>([]),
   total = ref('0')
 const form = reactive<SlotInput>({
   serviceAreaCode: '',
+  schoolId: '',
+  endsAt: '',
   startsAt: '',
   bookingOpensAt: '',
   bookingClosesAt: '',
@@ -34,6 +36,8 @@ function edit(row: OnsiteSlot) {
     editing.value = current
     Object.assign(form, {
       serviceAreaCode: current.serviceAreaCode,
+      schoolId: current.schoolId,
+      endsAt: current.endsAt,
       startsAt: current.startsAt,
       bookingOpensAt: current.bookingOpensAt,
       bookingClosesAt: current.bookingClosesAt,
@@ -86,11 +90,11 @@ function pageNumNext() {
   <main class="page">
     <h1>区域上门时段</h1>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" />
-    <p>
-      先人工确认出勤。北京时间仅开放 09:00、11:00、14:00、16:00
-      开始的两小时窗口。时刻填写 ISO 8601 并带 +08:00。
-    </p>
+    <p>按已确认的排班填写北京时间的同日到访时段。时刻请带上 +08:00。</p>
     <form class="panel" @submit.prevent="create">
+      <label
+        >学校标识<ElInput v-model="form.schoolId" required maxlength="32"
+      /></label>
       <label
         >区域代码<ElInput
           v-model="form.serviceAreaCode"
@@ -102,6 +106,12 @@ function pageNumNext() {
           v-model="form.startsAt"
           required
           placeholder="2026-11-20T09:00:00+08:00"
+      /></label>
+      <label
+        >到访结束<ElInput
+          v-model="form.endsAt"
+          required
+          placeholder="2026-11-20T09:45:00+08:00"
       /></label>
       <label
         >开放申请<ElInput
@@ -127,7 +137,7 @@ function pageNumNext() {
     </form>
     <ul class="panel">
       <li v-for="row in rows" :key="row.id">
-        {{ row.serviceAreaCode }} ·
+        {{ row.schoolId }} · {{ row.serviceAreaCode }} ·
         {{
           new Date(row.startsAt).toLocaleString('zh-CN', {
             timeZone: 'Asia/Shanghai',

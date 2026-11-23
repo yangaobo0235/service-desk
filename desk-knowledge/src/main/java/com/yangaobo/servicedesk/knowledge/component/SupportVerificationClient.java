@@ -56,7 +56,7 @@ public class SupportVerificationClient {
     /**
      * 关联前核对项目与可选型号；空集合不得扩大成全目录。
      */
-    public void catalog(IdentityDTO actor, Set<String> ids, boolean models) {
+    public void catalog(IdentityDTO actor, Set<String> ids, String resource) {
         if (ids.isEmpty()) return;
         CatalogQueryForm form = new CatalogQueryForm();
         form.setOwnerId(actor.getOwnerId());
@@ -66,10 +66,14 @@ public class SupportVerificationClient {
         var entries =
                 call(
                         () ->
-                                models
-                                        ? client.models(authorization, form)
-                                        : client.services(authorization, form));
-        if (entries.size() != ids.size()
+                                switch (resource) {
+                                    case "ROOM" -> client.rooms(authorization, form);
+                                    case "MODEL" -> client.models(authorization, form);
+                                    case "SERVICE" -> client.services(authorization, form);
+                                    default -> throw new IllegalArgumentException("未知目录资源");
+                                });
+        if (!entries.stream().map(com.yangaobo.servicedesk.api.ticket.dto.CatalogEntryDTO::getId).collect(java.util.stream.Collectors.toSet()).equals(ids)
+                || entries.size() != ids.size()
                 || entries.stream().anyMatch(entry -> !entry.isAvailable()))
             throw new BusinessException(CommonErrorCode.CONFLICT);
     }

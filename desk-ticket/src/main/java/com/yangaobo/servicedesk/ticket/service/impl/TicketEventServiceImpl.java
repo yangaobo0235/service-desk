@@ -57,7 +57,6 @@ public class TicketEventServiceImpl implements ITicketEventService {
         TicketEventEntity event = new TicketEventEntity();
         event.setId(IdentifierGenerator.next());
         event.setOnsiteBookingId(bookingId);
-        event.setSourceDraftId(metadata.path("source_draft_id").asText(null));
         event.setTicketId(ticket.getId());
         long sequence = Math.addExact(ticket.getEventSequence(), 1L);
         if (ticketMapper.advanceEventSequence(ticket.getId(), ticket.getEventSequence()) != 1)
@@ -67,8 +66,6 @@ public class TicketEventServiceImpl implements ITicketEventService {
         event.setEventType(type);
         event.setActorType(actor == null ? "SYSTEM" : "USER");
         event.setActorId(actor == null ? null : actor.getOwnerId());
-        event.setClientActionId(key);
-        event.setActionRequestHash(hash);
         event.setVisibility(visibility);
         event.setFromStatus(from);
         event.setToStatus(ticket.getStatus());

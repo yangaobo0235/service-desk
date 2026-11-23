@@ -40,17 +40,17 @@ public class DocumentVO implements Serializable {
      * 已通过校验的定义摘要。
      */
     @Schema(description = "校验通过的规程摘要")
-    private String procedureValidatedSha256;
+    private String procedureReviewSha256;
     /**
      * 规程成功校验时刻。
      */
     @Schema(description = "校验时刻")
-    private Instant procedureValidatedAt;
+    private Instant procedureReviewedAt;
     /**
      * 执行校验的管理员。
      */
     @Schema(description = "校验管理员")
-    private String procedureValidatedBy;
+    private String procedureReviewedBy;
 
     /**
      * 主键，由所属后端生成。

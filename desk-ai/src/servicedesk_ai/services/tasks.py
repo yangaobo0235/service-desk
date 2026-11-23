@@ -107,7 +107,12 @@ class TaskService:
         digest = canonical_hash(
             {
                 "conversation": conversation_id,
-                "input": form.model_dump(mode="json", exclude={"client_action_id"}),
+                "input": form.model_dump(
+                    mode="json",
+                    exclude={"client_action_id"}
+                    if form.room_id
+                    else {"client_action_id", "room_id"},
+                ),
             }
         )
         async with self.engine.connect() as db:
@@ -116,15 +121,21 @@ class TaskService:
             await self.access.authorize(actor, old)
             return await self.create_receipt(old, actor, digest)
         if conversation.mode == "TECHNICIAN_ASSIST":
-            if form.service_item_id or form.device_id or form.support_context is not None:
+            if (
+                form.service_item_id
+                or form.room_id
+                or form.device_id
+                or form.support_context is not None
+            ):
                 raise BusinessError(CommonErrorCode.INVALID_REQUEST)
-        elif form.support_context is None:
+        elif form.support_context is None or not form.room_id:
             raise BusinessError(CommonErrorCode.INVALID_REQUEST)
         context = await self.access.context(
             actor,
             conversation,
             service_item_id=form.service_item_id,
             device_id=form.device_id,
+            room_id=form.room_id,
             reported=form.support_context or SupportEnvironment(),
             new_execution=True,
         )
@@ -180,6 +191,7 @@ class TaskService:
                 conversation_id=conversation_id,
                 service_item_id=context.service_item_id or None,
                 device_id=context.device_id or None,
+                room_id=context.room_id or None,
                 product_model_id=context.product_model_id or None,
                 create_action_id=form.client_action_id,
                 create_request_hash=digest,
@@ -303,6 +315,7 @@ class TaskService:
                 not context.HasField("diagnosis_context_version")
                 or context.diagnosis_context_version != value.diagnosis_context_version
                 or (context.service_item_id or None) != value.service_item_id
+                or (context.room_id or None) != value.room_id
                 or (context.device_id or None) != value.device_id
             )
         ):
@@ -649,6 +662,7 @@ class TaskService:
                 conversation,
                 service_item_id=selected_service,
                 device_id=original.device_id,
+                room_id=original.room_id,
                 reported=form.support_context,
                 new_execution=True,
             )
@@ -680,10 +694,12 @@ class TaskService:
             scope_changed = (
                 value.service_item_id,
                 value.device_id,
+                value.room_id,
                 value.product_model_id,
             ) != (
                 context.service_item_id or None,
                 context.device_id or None,
+                context.room_id or None,
                 context.product_model_id or None,
             )
             version = (
@@ -720,6 +736,8 @@ class TaskService:
                 scope_changed=scope_changed,
                 previous_service_item_id=value.service_item_id,
                 current_service_item_id=context.service_item_id or None,
+                previous_room_id=value.room_id,
+                current_room_id=context.room_id or None,
                 previous_device_id=value.device_id,
                 current_device_id=context.device_id or None,
                 previous_product_model_id=value.product_model_id,
@@ -784,6 +802,7 @@ class TaskService:
                     context.device_id or None,
                     context.product_model_id or None,
                     context.ticket_event_sequence,
+                    context.room_id or None,
                 )
             await store.withdraw_drafts(db, value.id)
             await store.advance(

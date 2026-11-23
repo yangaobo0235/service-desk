@@ -14,8 +14,8 @@ export const CUSTOMER_TICKET_NEXT: Record<TicketStatus, string> = {
 export const STAFF_TICKET_NEXT: Record<TicketStatus, string> = {
   ...CUSTOMER_TICKET_NEXT,
   SUBMITTED: '核对类别与受理',
-  WAITING_CUSTOMER: '等待客户补充信息',
-  RESOLVED: '等待客户确认',
+  WAITING_CUSTOMER: '等待报障人补充信息',
+  RESOLVED: '等待报障人确认',
 }
 
 export const TICKET_TONES = {

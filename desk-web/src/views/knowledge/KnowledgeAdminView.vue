@@ -621,7 +621,7 @@ function pageNumNext() {
       <template v-if="selected?.procedureDefinition">
         <p>
           规程校验：{{
-            selected.procedureSha256 === selected.procedureValidatedSha256
+            selected.procedureSha256 === selected.procedureReviewSha256
               ? '已通过'
               : '待校验'
           }}

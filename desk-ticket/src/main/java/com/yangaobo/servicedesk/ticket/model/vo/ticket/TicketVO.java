@@ -65,10 +65,6 @@ public class TicketVO implements Serializable {
     @Schema(description = "本地FK→it_service_item；空表示待分类，只承诺分流。")
     private String serviceItemId;
 
-    /**
-     * 本地复合FK(entitlement_id,customer_id,service_item_id)→it_service_entitlement(id,customer_id,service_item_id)；后端查资格生成。
-     */
-    private String entitlementId;
 
     /**
      * schema_version、admission_type=TRIAGE/COVERED、资格版本/日期及项目条件/现场能力；TRIAGE另存仅审计用途admission_entitlement_id。
@@ -259,4 +255,25 @@ public class TicketVO implements Serializable {
      */
     @Schema(description = "本轮已提醒时刻，续期清空")
     private Instant followUpNotifiedAt;
+    /** 课堂当前影响。 */
+    private String teachingImpact;
+    /** 临时恢复措施。 */
+    private String workaround;
+    /** 原功能与复测条件。 */
+    private JsonNode faultTarget;
+    /** 维修轮次。 */
+    private Integer repairRound;
+    /** 当前轮最近一次有效复测结果。 */
+    private String retestOutcome;
+    /** 同单最近复测事件序号。 */
+    @JsonSerialize(using = DecimalStringSerializer.class)
+    private Long retestSequence;
+    /** 核实后的复测目标摘要。 */
+    private String targetDigest;
+    /** 分流队列。 */
+    private String dutyQueue;
+    /** 确认的教学场所。 */
+    private String roomId;
+    /** 受理当时的场所。 */
+    private JsonNode roomSnapshot;
 }

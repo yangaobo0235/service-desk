@@ -64,9 +64,9 @@ public final class KnowledgeViews {
         result.setApplicabilityNote(value.getApplicabilityNote());
         result.setProcedureDefinition(value.getProcedureDefinition());
         result.setProcedureSha256(value.getProcedureSha256());
-        result.setProcedureValidatedSha256(value.getProcedureValidatedSha256());
-        result.setProcedureValidatedAt(value.getProcedureValidatedAt() == null ? null : value.getProcedureValidatedAt().toInstant(ZoneOffset.UTC));
-        result.setProcedureValidatedBy(value.getProcedureValidatedBy());
+        result.setProcedureReviewSha256(value.getProcedureReviewSha256());
+        result.setProcedureReviewedAt(value.getProcedureReviewedAt() == null ? null : value.getProcedureReviewedAt().toInstant(ZoneOffset.UTC));
+        result.setProcedureReviewedBy(value.getProcedureReviewedBy());
         result.setPublicationStatus(value.getPublicationStatus());
         result.setAccessStatus(value.getAccessStatus());
         result.setAccessReason(value.getAccessReason());

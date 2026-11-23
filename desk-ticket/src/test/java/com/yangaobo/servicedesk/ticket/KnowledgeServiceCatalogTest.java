@@ -7,7 +7,7 @@ import com.yangaobo.servicedesk.ticket.component.BusinessTransaction;
 import com.yangaobo.servicedesk.ticket.component.RequestDigest;
 import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
 import com.yangaobo.servicedesk.ticket.model.form.support.SupportQueryForm;
-import com.yangaobo.servicedesk.ticket.service.IServiceEventService;
+import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
 import com.yangaobo.servicedesk.ticket.service.impl.ServiceItemServiceImpl;
 
 import java.util.Set;
@@ -32,7 +32,7 @@ class KnowledgeServiceCatalogTest {
     @Test
     void knowledgeCatalogRequiresCurrentKnowledgeAdmin() {
         ServiceItemMapper mapper = mock(ServiceItemMapper.class);
-        var service = new ServiceItemServiceImpl(mock(IServiceEventService.class), mock(RequestDigest.class),
+        var service = new ServiceItemServiceImpl(mock(ICatalogEventService.class), mock(RequestDigest.class),
                 mock(BusinessTransaction.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
         var actor = new IdentityDTO();

@@ -36,7 +36,7 @@ public class SupportQueryForm extends BasePageForm implements Serializable {
      * 可选服务或设备类别。
      */
     @Schema(description = "可选服务或设备类别。")
-    @Pattern(regexp = "TERMINAL|PRINTING|NETWORK|OFFICE_SOFTWARE|COMPUTER|PRINTER")
+    @Pattern(regexp = "TERMINAL|TEACHING_AV|NETWORK|TEACHING_SOFTWARE|COMPUTER|DISPLAY|AV_CONTROLLER|AUDIO|PERIPHERAL|NETWORK_DEVICE")
     private String category;
 
     /**

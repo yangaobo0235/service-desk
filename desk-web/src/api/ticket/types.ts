@@ -20,6 +20,31 @@ export const status = choices(
   'CLOSED',
   'CANCELLED',
 )
+export const impactLabels = {
+  UNKNOWN: '待核实',
+  INTERRUPTED: '授课中断',
+  DEGRADED: '仍可授课，部分受影响',
+  TEMPORARILY_RESTORED: '已采用临时措施继续授课',
+  NORMAL: '教学正常',
+} as const
+export type TeachingImpact = keyof typeof impactLabels
+const impact = choices(
+  'UNKNOWN',
+  'INTERRUPTED',
+  'DEGRADED',
+  'TEMPORARILY_RESTORED',
+  'NORMAL',
+)
+function faultTarget(value: unknown) {
+  const t = record(value)
+  return {
+    location: text(t.location),
+    stationCode: nullable(text)(t.stationCode),
+    functionKey: text(t.functionKey),
+    trigger: text(t.trigger),
+    expected: text(t.expected),
+  }
+}
 export type TicketStatus = ReturnType<typeof status>
 export const statusNames: Record<TicketStatus, string> = {
   SUBMITTED: '待受理',
@@ -46,6 +71,14 @@ export function ticket(v: unknown) {
     status: status(o.status),
     priority: choices('NORMAL', 'HIGH')(o.priority),
     assigneeId: nullable(identifier)(o.assigneeId),
+    teachingImpact: impact(o.teachingImpact ?? 'UNKNOWN'),
+    workaround: nullable(text)(o.workaround ?? null),
+    faultTarget: nullable(faultTarget)(o.faultTarget ?? null),
+    targetDigest: nullable(text)(o.targetDigest ?? null),
+    repairRound: integer(o.repairRound ?? 1),
+    retestOutcome: nullable(choices('PASS', 'FAIL', 'INCONCLUSIVE'))(
+      o.retestOutcome ?? null,
+    ),
     rowVersion: decimal(o.rowVersion),
     diagnosisContextVersion: decimal(o.diagnosisContextVersion),
     eventSequence: decimal(o.eventSequence),
@@ -139,6 +172,9 @@ export function notification(v: unknown) {
 }
 export type Notification = ReturnType<typeof notification>
 export interface TicketCreateForm {
+  roomId?: string | null
+  teachingImpact?: TeachingImpact
+  workaround?: string | null
   clientRequestId: string
   serviceItemId: string | null
   deviceId: string | null
@@ -157,6 +193,23 @@ export interface ActionForm {
   rowVersion: string
 }
 export type TicketAction =
+  | {
+      name: 'teaching-impact'
+      form: ActionForm & {
+        teachingImpact: TeachingImpact
+        workaround: string | null
+      }
+    }
+  | {
+      name: 'retests'
+      form: ActionForm & {
+        targetDigest: string
+        observed: string
+        outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE'
+        repairRound: number
+        diagnosisContextVersion: string
+      }
+    }
   | { name: 'accept' | 'confirm'; form: ActionForm }
   | {
       name: 'supplements' | 'unresolved' | 'cancel' | 'end-wait'
@@ -208,6 +261,7 @@ export type TicketAction =
   | {
       name: 'context'
       form: ActionForm & {
+        faultTarget?: ReturnType<typeof faultTarget>
         serviceItemId: string | null
         supportContext: SupportContextForm
         serviceAreaCode: string | null

@@ -136,15 +136,18 @@ public class DocumentEntity implements Serializable {
     /**
      * 校验通过的定义摘要，发布必须匹配当前定义。
      */
-    private String procedureValidatedSha256;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String procedureReviewSha256;
     /**
      * 校验成功的数据库UTC时间。
      */
-    private LocalDateTime procedureValidatedAt;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDateTime procedureReviewedAt;
     /**
      * 执行校验的知识管理员账号。
      */
-    private String procedureValidatedBy;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String procedureReviewedBy;
 
     /**
      * DRAFT / PUBLISHED / DISABLED / RETIRED / WITHDRAWN / DELETED。

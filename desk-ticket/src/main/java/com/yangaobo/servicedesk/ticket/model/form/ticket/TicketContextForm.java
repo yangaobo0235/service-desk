@@ -65,4 +65,7 @@ public class TicketContextForm extends TicketActionForm implements Serializable 
     @NotBlank
     @Size(max = 500)
     private String reason;
+    /** 由当前处理人核实的原功能与复测条件。 */
+    @Valid
+    private FaultTargetForm faultTarget;
 }

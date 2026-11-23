@@ -259,7 +259,7 @@ onScopeDispose(() => window.removeEventListener('beforeunload', beforeUnload))
         <label v-if="!customer"
           >可见范围
           <ElSelect v-model="visibility" :disabled="busy || !!pendingUpload"
-            ><ElOption label="客户及服务团队" value="PUBLIC" /><ElOption
+            ><ElOption label="报障人与值班团队" value="PUBLIC" /><ElOption
               label="仅服务团队"
               value="INTERNAL" /></ElSelect
         ></label>
@@ -282,7 +282,7 @@ onScopeDispose(() => window.removeEventListener('beforeunload', beforeUnload))
       <li v-for="value in rows" :key="value.id">
         <strong>{{ value.originalFileName }}</strong> ·
         {{ attachmentStatusNames[value.status] }} ·
-        {{ value.visibility === 'INTERNAL' ? '内部' : '公开给客户' }}
+        {{ value.visibility === 'INTERNAL' ? '内部' : '公开给报障人' }}
         <p>
           {{
             value.aiUseAllowed

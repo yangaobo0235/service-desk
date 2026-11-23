@@ -10,7 +10,6 @@ import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceItemVO;
 import com.yangaobo.servicedesk.ticket.security.CurrentActor;
 import com.yangaobo.servicedesk.ticket.service.IDeviceService;
 import com.yangaobo.servicedesk.ticket.service.IProductModelService;
-import com.yangaobo.servicedesk.ticket.service.IServiceEntitlementService;
 import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,7 +31,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
 public class SupportResourcesController {
-    private final IServiceEntitlementService entitlementService;
     private final IDeviceService deviceService;
     private final IProductModelService modelService;
     private final CurrentActor currentActor;
@@ -60,7 +58,7 @@ public class SupportResourcesController {
     @Operation(summary = "返回当前客户有效服务项目；技术人员须指定已授权客户。")
     @GetMapping("/service-items")
     public Result<PageVO<EntitledServiceVO>> serviceItems(@Valid SupportQueryForm form) {
-        PageVO<EntitledServiceVO> data = entitlementService.available(currentActor.requireIdentity(), form);
+        PageVO<EntitledServiceVO> data = serviceItemService.available(currentActor.requireIdentity(), form);
         return Result.success(data);
     }
 

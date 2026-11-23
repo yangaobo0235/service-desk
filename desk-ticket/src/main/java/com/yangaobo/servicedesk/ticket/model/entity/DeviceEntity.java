@@ -33,6 +33,7 @@ public class DeviceEntity implements Serializable {
     /**
      * 外部逻辑引用 → 客户组织。
      */
+    @com.baomidou.mybatisplus.annotation.TableField("school_id")
     private String customerId;
 
     /**
@@ -53,11 +54,13 @@ public class DeviceEntity implements Serializable {
     /**
      * 使用地点，不作权限依据。
      */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String location;
 
     /**
      * 设备默认区域代码，规范大写ASCII，仅供提单预填；预约校验工单区域/地点。
      */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String serviceAreaCode;
 
     /**
@@ -84,4 +87,9 @@ public class DeviceEntity implements Serializable {
      * 非负，更新比较旧值后加一。
      */
     private Long rowVersion;
+    /** 所属教学场所。 */
+    private String roomId;
+    /** 机房机位。 */
+    @com.baomidou.mybatisplus.annotation.TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
+    private String stationCode;
 }

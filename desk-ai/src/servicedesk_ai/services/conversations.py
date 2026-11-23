@@ -69,7 +69,8 @@ class ConversationService:
                 (
                     await db.execute(
                         text("""
-                SELECT id,title,mode,customer_id,ticket_id,row_version,created_at,updated_at
+                SELECT id,title,mode,school_id AS customer_id,ticket_id,row_version,
+                       created_at,updated_at
                 FROM ai_conversation WHERE id=:id AND deleted_at IS NULL
             """),
                         {"id": identifier},
@@ -126,7 +127,7 @@ class ConversationService:
             async with self.engine.begin() as db:
                 await db.execute(
                     text("""
-                    INSERT INTO ai_conversation(id,owner_id,customer_id,mode,ticket_id,
+                    INSERT INTO ai_conversation(id,owner_id,school_id,mode,ticket_id,
                                                 client_request_id,request_hash,title)
                     VALUES(:id,:owner,:customer,:mode,:ticket,:key,:hash,:title)
                 """),

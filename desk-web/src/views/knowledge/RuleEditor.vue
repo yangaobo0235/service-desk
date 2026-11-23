@@ -21,6 +21,7 @@ const items = ref<ServiceItem[]>([]),
   modelTotal = ref('0')
 const { run, error, signal, busy } = useOperation()
 const fields = [
+  { key: 'roomId', label: '限定教学场所编号（可空）' },
   { key: 'osName', label: '系统名称' },
   { key: 'osVersion', label: '系统精确版本' },
   { key: 'softwareName', label: '软件名称' },

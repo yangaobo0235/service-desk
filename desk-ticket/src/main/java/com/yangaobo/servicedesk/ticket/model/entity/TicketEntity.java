@@ -51,6 +51,7 @@ public class TicketEntity implements Serializable {
     /**
      * 外部客户组织 ID，同时参与本地设备归属复合 FK。
      */
+    @com.baomidou.mybatisplus.annotation.TableField("school_id")
     private String customerId;
 
     /**
@@ -69,19 +70,10 @@ public class TicketEntity implements Serializable {
     private String requestHash;
 
     /**
-     * 外部 AI 草稿 ID，非空唯一。
-     */
-    private String sourceDraftId;
-
-    /**
      * 本地FK→it_service_item；空表示待分类，只承诺分流。
      */
     private String serviceItemId;
 
-    /**
-     * 本地复合FK(entitlement_id,customer_id,service_item_id)→it_service_entitlement(id,customer_id,service_item_id)；后端查资格生成。
-     */
-    private String entitlementId;
 
     /**
      * schema_version、admission_type=TRIAGE/COVERED、资格版本/日期及项目条件/现场能力；TRIAGE另存仅审计用途admission_entitlement_id。
@@ -247,4 +239,27 @@ public class TicketEntity implements Serializable {
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime followUpNotifiedAt;
+    /** 课堂当前影响。 */
+    private String teachingImpact;
+    /** 临时恢复措施。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String workaround;
+    /** 原功能与复测条件。 */
+    @TableField(typeHandler = JacksonTypeHandler.class, updateStrategy = FieldStrategy.ALWAYS)
+    private JsonNode faultTarget;
+    /** 维修轮次。 */
+    private Integer repairRound;
+    /** 当前轮最近一次有效复测结果。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String retestOutcome;
+    /** 同单最近复测事件序号。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long retestSequence;
+    /** 分流队列。 */
+    private String dutyQueue;
+    /** 确认的教学场所。 */
+    private String roomId;
+    /** 受理当时的场所。 */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private JsonNode roomSnapshot;
 }

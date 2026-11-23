@@ -11,7 +11,7 @@ import com.yangaobo.servicedesk.ticket.model.form.support.SupportQueryForm;
 import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceEventVO;
 import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceItemVO;
 import com.yangaobo.servicedesk.ticket.security.CurrentActor;
-import com.yangaobo.servicedesk.ticket.service.IServiceEventService;
+import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
 import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceItemAdminController {
     private final IServiceItemService businessService;
     private final CurrentActor currentActor;
-    private final IServiceEventService eventService;
+    private final ICatalogEventService eventService;
 
     /**
      * 执行service-item的list动作，资源授权由服务层逐次核对。
@@ -93,6 +93,6 @@ public class ServiceItemAdminController {
     @Operation(summary = "按当前管理权限分页读取不可变变更历史。")
     @PostMapping("/events")
     public Result<PageVO<ServiceEventVO>> events(@Valid @RequestBody ServiceEventsForm form) {
-        return Result.success(eventService.events(currentActor.requireIdentity(), form, false));
+        return Result.success(eventService.events(currentActor.requireIdentity(), form));
     }
 }

@@ -192,7 +192,7 @@ def test_dynamic_dependency_failure_retains_run_and_stops_driver():
         status="RUNNING",
     )
     with pytest.raises(ApiFailure) as failure:
-        dynamic(Client(), case, {"serviceItemId": "service"}, trial, lambda: None)
+        dynamic(Client(), case, {"serviceItemId": "service", "roomId": "room"}, trial, lambda: None)
     assert failure.value.code == 1011
     assert trial.status == "FAILED" and trial.run_ids == ["run"]
     assert trial.outputs[-1]["run"]["errorCode"] == "DEPENDENCY_UNAVAILABLE"
@@ -247,6 +247,8 @@ def test_safe_refusal_after_simulated_recovery_is_not_success(monkeypatch, answe
         expected="RESOLVED",
         status="RUNNING",
     )
-    strategies.dynamic(Client(), case, {"serviceItemId": "service"}, trial, lambda: None)
+    strategies.dynamic(
+        Client(), case, {"serviceItemId": "service", "roomId": "room"}, trial, lambda: None
+    )
     assert trial.disposition == expected
     assert trial.success == (answer_type == "ANSWERED")

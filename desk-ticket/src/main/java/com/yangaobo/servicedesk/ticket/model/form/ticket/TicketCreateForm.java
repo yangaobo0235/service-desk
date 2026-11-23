@@ -110,4 +110,13 @@ public class TicketCreateForm implements Serializable {
      */
     @Pattern(regexp = "[0-9a-f]{64}")
     private String contentSha256;
+    /** 当前课堂受影响程度。 */
+    @Pattern(regexp = "UNKNOWN|INTERRUPTED|DEGRADED|TEMPORARILY_RESTORED|NORMAL")
+    private String teachingImpact;
+    /** 继续授课采用的临时措施。 */
+    @Size(max = 500)
+    private String workaround;
+    /** 已登记的教学场所。 */
+    @Identifier
+    private String roomId;
 }

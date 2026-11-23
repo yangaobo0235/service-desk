@@ -85,4 +85,10 @@ public class SupportContextDTO implements java.io.Serializable {
      * 有来源的问题环境。
      */
     private SupportEnvironment environment;
+    /** 可选教学场所。 */
+    private String roomId;
+    /** 教学影响。 */
+    private String teachingImpact;
+    /** 当前轮原目标复测。 */
+    private String retestOutcome;
 }

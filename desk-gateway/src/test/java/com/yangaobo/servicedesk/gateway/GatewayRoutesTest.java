@@ -123,7 +123,6 @@ class GatewayRoutesTest {
                             "/api/v1/admin/audit-event/list",
                             "/api/v1/admin/product-model/list",
                             "/api/v1/admin/service-item/list",
-                            "/api/v1/admin/service-entitlement/query",
                             "/api/v1/admin/device/query",
                             "/api/v1/admin/onsite-slot/list",
                             "/api/v1/admin/onsite-booking/query",
@@ -145,6 +144,7 @@ class GatewayRoutesTest {
             for (String path :
                     new String[]{
                             "/api/v1/admin/service-item-extra/query",
+                            "/api/v1/admin/service-entitlement/query",
                             "/api/v1/admin/service-entitlements/query",
                             "/api/v1/admin/unknown/query",
                             "/api/v1/admin/feedback/query",

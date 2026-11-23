@@ -38,6 +38,9 @@ public class OnsiteBookingVO implements Serializable {
     @Schema(description = "选定时段")
     private String slotId;
 
+    /** 预约容量所属学校。 */
+    private String schoolId;
+
     /**
      * 申请时区域。
      */

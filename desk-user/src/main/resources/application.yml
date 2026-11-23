@@ -68,7 +68,7 @@ spring:
     url: ${spring.datasource.url}
     user: ${DESK_USER_MIGRATION_USERNAME:${spring.datasource.username}}
     password: ${DESK_USER_MIGRATION_PASSWORD:${spring.datasource.password}}
-    locations: classpath:db/migration
+    locations: classpath:db/migration,classpath:com/yangaobo/servicedesk/user/migration
     clean-disabled: true
     baseline-on-migrate: false
     validate-on-migrate: true

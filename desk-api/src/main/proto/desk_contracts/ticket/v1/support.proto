@@ -90,6 +90,7 @@ message ContextRequest {
   Environment environment = 5;
   // 仅HISTORY允许读取已有本人有权工单；不扩展新自助受理权限。
   optional string ticket_id = 6;
+  optional string room_id = 7;
 }
 message TicketRequest {
   servicedesk.common.v1.ActorRef actor = 1;
@@ -114,6 +115,9 @@ message SupportContext {
   // 已提交时间线游标，不与写版本混用。
   optional int64 ticket_event_sequence = 14;
   optional string attempted_actions = 15;
+  optional string room_id = 16;
+  optional string teaching_impact = 17;
+  optional string retest_outcome = 18;
 }
 message TicketEventsRequest {
   servicedesk.common.v1.ActorRef actor = 1;

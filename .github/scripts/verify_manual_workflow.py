@@ -137,6 +137,8 @@ class Workflow:
             "deviceId": None,
             "title": "Windows终端问题",
             "symptom": "登录后黑屏，尚未确认原因",
+            "serviceLocation": "演示机房一排",
+            "serviceAreaCode": "LAB",
             "attemptedActions": "尚未操作",
             "sourceDraftId": None,
             "supportContext": {
@@ -198,29 +200,19 @@ class Workflow:
             "reason": "隔离案例",
         }
         item = self.admin.call("admin/service-item/add", item_form, ticket=True)
-        assert self.admin.call("admin/service-item/add", item_form, ticket=True)["id"] == item["id"]
+        replay = self.admin.call("admin/service-item/add", item_form, ticket=True)
+        assert replay["id"] == item["id"]
+        assert (item["roomScope"], item["dutyQueue"]) == ("BOTH", "GENERAL")
+        assert (replay["roomScope"], replay["dutyQueue"]) == ("BOTH", "GENERAL")
         self.admin.call(
             "admin/service-item/add",
             item_form | {"serviceName": "异义"},
             ticket=True,
             code=1004,
         )
-        grant_form = {
-            "clientActionId": key(),
-            "customerId": a["id"],
-            "serviceItemId": item["id"],
-            "startsOn": str((datetime.now(UTC) + timedelta(hours=8)).date() - timedelta(days=1)),
-            "endsOn": str((datetime.now(UTC) + timedelta(hours=8)).date() + timedelta(days=365)),
-            "reason": "验证开通",
-        }
-        entitlement = staff.call("admin/service-entitlement/grant", grant_form, ticket=True)
-        assert (
-            staff.call("admin/service-entitlement/grant", grant_form, ticket=True)["id"]
-            == entitlement["id"]
-        )
-        staff.call("admin/service-item/list", {}, ticket=True)
-        outsider.call("tickets", self.create_form(item["id"]), ticket=True, code=3001)
-        self.passed_case("目录资格幂等与未开通拒绝")
+        catalog = customer.call("tickets/service-items", ticket=True)
+        assert any(row["item"]["id"] == item["id"] for row in catalog["records"])
+        self.passed_case("教学目录直接向师生开放")
 
         form = self.create_form(item["id"])
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -233,23 +225,6 @@ class Workflow:
         outsider.call("tickets/" + ticket["id"], ticket=True, code=1002)
         assert outsider.call("tickets", ticket=True)["total"] == "0"
         self.passed_case("并发建单唯一回执、异义冲突与跨客户隔离")
-
-        status_form = {
-            "id": entitlement["id"],
-            "rowVersion": entitlement["rowVersion"],
-            "clientActionId": key(),
-            "reason": "暂停新受理",
-        }
-        entitlement = staff.call("admin/service-entitlement/suspend", status_form, ticket=True)
-        assert customer.call("tickets", form, ticket=True)["id"] == ticket["id"]
-        customer.call("tickets", self.create_form(item["id"]), ticket=True, code=3001)
-        entitlement = staff.call(
-            "admin/service-entitlement/resume",
-            status_form | {"rowVersion": entitlement["rowVersion"], "clientActionId": key()},
-            ticket=True,
-        )
-        assert entitlement["id"] == status_form["id"]
-        self.passed_case("暂停阻止新受理且原回执优先，恢复沿原资格")
 
         accept = {"clientActionId": key(), "rowVersion": ticket["rowVersion"]}
         other_accept = accept | {"clientActionId": key()}
@@ -341,7 +316,7 @@ class Workflow:
         self.passed_case("退回清空本轮结论、转介确认、通知权限与工作台")
 
         triage = customer.call("tickets", self.create_form(None), ticket=True)
-        assert triage["entitlementId"] is None and triage["serviceItemId"] is None
+        assert triage["serviceItemId"] is None
         assert triage["serviceScopeSnapshot"]["admissionType"] == "TRIAGE"
         self.action(staff, triage, "accept")
         triage = self.current(staff, triage)
@@ -368,37 +343,9 @@ class Workflow:
         assert triage["serviceItemId"] == item["id"]
         self.passed_case("不确定分类入场、未分类结果限制及人工补分类")
 
-        # 相同日期覆盖首日和末日；资格修改不重写已有工单的受理历史。
-        today = (datetime.now(UTC) + timedelta(hours=8)).date()
-        entitlement = staff.call(
-            "admin/service-entitlement/query", {"id": entitlement["id"]}, ticket=True
-        )
-        change = {
-            "id": entitlement["id"],
-            "clientActionId": key(),
-            "rowVersion": entitlement["rowVersion"],
-            "startsOn": str(today),
-            "endsOn": str(today),
-            "reason": "首尾日期边界",
-        }
-        entitlement = staff.call("admin/service-entitlement/update", change, ticket=True)
-        customer.call("tickets", self.create_form(item["id"]), ticket=True)
-        expired = change | {
-            "clientActionId": key(),
-            "rowVersion": entitlement["rowVersion"],
-            "startsOn": str(today - timedelta(days=2)),
-            "endsOn": str(today - timedelta(days=1)),
-        }
-        entitlement = staff.call("admin/service-entitlement/update", expired, ticket=True)
-        customer.call("tickets", self.create_form(item["id"]), ticket=True, code=3001)
-        customer.call("tickets/" + ticket["id"], ticket=True)
-        restore = change | {"clientActionId": key(), "rowVersion": entitlement["rowVersion"]}
-        staff.call("admin/service-entitlement/update", restore, ticket=True)
-        events = staff.call(
-            "admin/service-entitlement/events", {"id": entitlement["id"]}, ticket=True
-        )
-        assert int(events["total"]) >= 6
-        self.passed_case("资格首末日有效、过期拒绝新请求、旧履约保留及不可变审计")
+        events = self.admin.call("admin/service-item/events", {"id": item["id"]}, ticket=True)
+        assert int(events["total"]) >= 1
+        self.passed_case("教学项目维护记录可追溯")
 
         model = staff.call(
             "admin/product-model/add",
@@ -410,38 +357,49 @@ class Workflow:
             },
             ticket=True,
         )
+        room = staff.call("admin/teaching-space/add", {
+            "schoolId": a["id"], "clientActionId": key(), "roomCode": "LAB-" + self.suffix,
+            "roomKind": "COMPUTER_LAB", "roomLabel": "演示机房", "campusName": "测试校区",
+            "buildingName": "实验楼", "serviceAreaCode": "LAB", "reason": "隔离验收",
+        }, ticket=True)
         asset = staff.call(
             "admin/device/add",
             {
                 "customerId": a["id"],
                 "productModelId": model["id"],
                 "assetCode": "TEST-" + self.suffix,
+                "clientActionId": key(), "reason": "隔离登记", "roomId": room["id"],
             },
             ticket=True,
         )
+        other_staff, _, _, _ = self.account(
+            "room-staff-", self.me["organizationId"], ["SERVICE_AGENT"], [b["id"]]
+        )
+        other_room = other_staff.call("admin/teaching-space/add", {
+            "schoolId": b["id"], "clientActionId": key(), "roomCode": "LAB-" + self.suffix,
+            "roomKind": "COMPUTER_LAB", "roomLabel": "异校同号机房", "campusName": "测试校区",
+            "buildingName": "实验楼", "serviceAreaCode": "LAB", "reason": "隔离验收",
+        }, ticket=True)
+        move = {"id": asset["id"], "rowVersion": asset["rowVersion"], "assetCode": asset["assetCode"],
+                "clientActionId": key(), "reason": "验证跨校移位", "roomId": other_room["id"]}
+        staff.call("admin/device/update", move, ticket=True, code=1004)
+        other_staff.call("admin/teaching-space/retire", {
+            "id": other_room["id"], "rowVersion": other_room["rowVersion"], "clientActionId": key(),
+            "reason": "验证停用场所",
+        }, ticket=True)
+        visible = outsider.call("tickets/teaching-spaces", ticket=True)
+        assert other_room["id"] not in {row["id"] for row in visible["records"]}
+        self.passed_case("异校同号场所移位拒绝、停用场所退出师生列表")
         own = self.create_form(item["id"]) | {"deviceId": asset["id"]}
         created = customer.call("tickets", own, ticket=True)
         assert created["deviceId"] == asset["id"]
-        # 另一客户先有自己有效项目，确保失败来自设备归属而非无服务。
-        other_staff, _, _, _ = self.account(
-            "asset-agent-", self.me["organizationId"], ["SERVICE_AGENT"], [b["id"]]
-        )
-        other_staff.call(
-            "admin/service-entitlement/grant",
-            grant_form
-            | {
-                "clientActionId": key(),
-                "customerId": b["id"],
-            },
-            ticket=True,
-        )
         denied = outsider.raw(
             "tickets", self.create_form(item["id"]) | {"deviceId": asset["id"]}, ticket=True
         )
         assert denied["code"] == 3101, denied
         staff.call(
             "admin/device/retire",
-            {"id": asset["id"], "rowVersion": asset["rowVersion"]},
+            {"id": asset["id"], "rowVersion": asset["rowVersion"], "clientActionId": key(), "reason": "隔离退役"},
             ticket=True,
         )
         denied = customer.raw(

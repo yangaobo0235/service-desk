@@ -31,10 +31,10 @@
   </select>
 
   <select id="scopes" resultType="java.lang.String">
-    SELECT customer_id
-    FROM sys_user_customer_scope
+    SELECT school_id
+    FROM sys_user_school_scope
     WHERE user_id = #{id}
-    ORDER BY customer_id
+    ORDER BY school_id
   </select>
 
   <delete id="clearRoles">
@@ -55,13 +55,13 @@
   </insert>
 
   <delete id="clearScopes">
-    DELETE FROM sys_user_customer_scope WHERE user_id = #{id}
+    DELETE FROM sys_user_school_scope WHERE user_id = #{id}
   </delete>
 
   <insert id="grantScope">
-    INSERT INTO sys_user_customer_scope (
+    INSERT INTO sys_user_school_scope (
       user_id,
-      customer_id,
+      school_id,
       granted_by
     )
     VALUES (

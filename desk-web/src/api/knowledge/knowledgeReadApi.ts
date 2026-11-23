@@ -4,6 +4,7 @@ import { document } from './knowledgeApi'
 
 export interface ReadContext {
   serviceItemId: string
+  roomId?: string
   deviceId?: string
   osName?: string
   osVersion?: string
@@ -14,6 +15,7 @@ export interface ReadContext {
 function contextQuery(context: ReadContext) {
   return {
     serviceItemId: identifier(context.serviceItemId),
+    roomId: context.roomId ? identifier(context.roomId) : undefined,
     deviceId: context.deviceId ? identifier(context.deviceId) : undefined,
     'environment.osName': context.osName,
     'environment.osVersion': context.osVersion,

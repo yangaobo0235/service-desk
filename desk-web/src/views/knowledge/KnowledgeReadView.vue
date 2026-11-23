@@ -14,14 +14,24 @@ import {
   readableOriginalLink,
   type ReadContext,
 } from '../../api/knowledge/knowledgeReadApi'
-import { listDevices, listServices } from '../../api/support/supportApi'
+import {
+  listDevices,
+  listRooms,
+  listServices,
+} from '../../api/support/supportApi'
 import PageControls from '../../components/PageControls.vue'
 import { useOperation } from '../../composables/useOperation'
 
 const services = ref<Awaited<ReturnType<typeof listServices>>['records']>([])
 const devices = ref<Awaited<ReturnType<typeof listDevices>>['records']>([])
+const roomId = ref<string>()
+const rooms = ref<Awaited<ReturnType<typeof listRooms>>['records']>([])
+const roomPage = ref<Awaited<ReturnType<typeof listRooms>> | null>(null)
 const activeDevices = computed(() =>
-  devices.value.filter((row) => row.status === 'ACTIVE'),
+  devices.value.filter(
+    (row) =>
+      row.status === 'ACTIVE' && (!roomId.value || row.roomId === roomId.value),
+  ),
 )
 const servicePage = ref<Awaited<ReturnType<typeof listServices>> | null>(null)
 const devicePage = ref<Awaited<ReturnType<typeof listDevices>> | null>(null)
@@ -47,10 +57,13 @@ const { busy, error, run, signal } = useOperation()
 
 async function load() {
   await run(async () => {
-    const [serviceResult, deviceResult] = await Promise.all([
+    const [serviceResult, deviceResult, roomResult] = await Promise.all([
       listServices(undefined, signal),
       listDevices(undefined, signal),
+      listRooms(1, signal),
     ])
+    rooms.value = roomResult.records
+    roomPage.value = roomResult
     services.value = serviceResult.records
     devices.value = deviceResult.records
     servicePage.value = serviceResult
@@ -74,6 +87,7 @@ function submit() {
   if (!serviceId.value) return
   search(1, {
     serviceItemId: serviceId.value,
+    roomId: roomId.value || undefined,
     deviceId: deviceId.value || undefined,
     osName: environment.osName.trim(),
     osVersion: environment.osVersion.trim(),
@@ -82,8 +96,13 @@ function submit() {
   })
 }
 
-function more(kind: 'service' | 'device') {
+function more(kind: 'service' | 'device' | 'room') {
   void run(async () => {
+    if (kind === 'room' && roomPage.value) {
+      const next = await listRooms(roomPage.value.pageNum + 1, signal)
+      rooms.value.push(...next.records)
+      roomPage.value = next
+    }
     if (kind === 'service' && servicePage.value) {
       const next = await listServices(
         undefined,
@@ -127,6 +146,27 @@ onMounted(load)
           :label="row.item.serviceName"
         />
       </ElSelect>
+      <ElSelect
+        v-model="roomId"
+        clearable
+        :disabled="busy"
+        placeholder="选择可选场所"
+        aria-label="场所"
+        @change="deviceId = undefined"
+      >
+        <ElOption
+          v-for="row in rooms"
+          :key="row.id"
+          :value="row.id"
+          :label="row.label"
+        />
+      </ElSelect>
+      <ElButton
+        v-if="roomPage && BigInt(rooms.length) < BigInt(roomPage.total)"
+        :disabled="busy"
+        @click="more('room')"
+        >更多场所</ElButton
+      >
       <ElSelect
         v-model="deviceId"
         :disabled="busy"

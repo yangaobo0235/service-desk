@@ -120,7 +120,7 @@ function end(value: OnsiteBooking, result?: 'VISITED' | 'NOT_PERFORMED') {
           body: {
             ...base,
             finishResult: result,
-            performedBy: performedBy.value,
+            performedBy: result === 'VISITED' ? performedBy.value : null,
             finishNote: actionReason.value,
           },
         }
@@ -338,9 +338,7 @@ onMounted(() => {
               >登记已到访</ElButton
             >
             <ElButton
-              :disabled="
-                busy || !!pendingAction || !actionReason || !performedBy
-              "
+              :disabled="busy || !!pendingAction || !actionReason"
               @click="end(b, 'NOT_PERFORMED')"
               >登记未履约</ElButton
             >

@@ -28,6 +28,9 @@ public class OnsiteSlotVO implements Serializable {
     @Schema(description = "时段标识")
     private String id;
 
+    /** 预约容量所属学校。 */
+    private String schoolId;
+
     /**
      * 已核对的服务区域代码。
      */

@@ -125,7 +125,7 @@ function logout() {
           </span>
           <span class="brand-copy">
             <strong>Service Desk</strong>
-            <small>办公 IT 服务台</small>
+            <small>教学 IT 服务台</small>
           </span>
         </RouterLink>
         <ElButton

@@ -68,7 +68,7 @@ class MapperXmlTest {
         jsonMapping("ActionReceiptMapper.byAction", "resultSnapshot");
         jsonMapping("TicketMapper.lock", "supportContext");
         jsonMapping("TicketEventMapper.listReadable", "metadata");
-        jsonMapping("ServiceEventMapper.listEvents", "details");
+        jsonMapping("CatalogEventMapper.listEvents", "details");
     }
 
     /**
@@ -171,7 +171,7 @@ class MapperXmlTest {
             input.put("limit", 1);
             input.put("offset", 0L);
             sameConditions("DeviceMapper.listDevices", "DeviceMapper.countDevices", input);
-            sameConditions("ServiceEntitlementMapper.listEntitlements", "ServiceEntitlementMapper.countEntitlements", input);
+
             String sql = configuration.getMappedStatement(PREFIX + "DeviceMapper.listDevices").getBoundSql(input).getSql();
             assertEquals(scope.isEmpty(), sql.contains("1 = 0"));
             input.put("ticketId", "ticket-a");

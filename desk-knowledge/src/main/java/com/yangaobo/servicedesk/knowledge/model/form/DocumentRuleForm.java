@@ -64,4 +64,7 @@ public class DocumentRuleForm implements Serializable {
     @Schema(description = "软件精确版本")
     @Size(max = 100)
     private String softwareVersion;
+    /** 可选教学场所。 */
+    @Identifier
+    private String roomId;
 }

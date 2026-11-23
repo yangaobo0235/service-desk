@@ -19,7 +19,7 @@
 | infrastructure | Java gRPC、RocketMQ、MinerU、ES、Qdrant、Redis、模型与追踪适配 | 外部协议和 SDK 类型不泄漏到用例 |
 | bootstrap | 设置、装配、进程资源与关闭 | 不承载业务规则 |
 
-纯计算优先函数，有稳定依赖或生命周期再使用类。Protocol 用于真实替换/隔离边界，不为每类增加 Impl、BaseService、Manager。身份、客户支持资格、设备/工单事实及资料发布由对应Java服务提供；用户自述和模型假设须保留不同来源，AI 不直接读写兄弟服务库。
+纯计算优先函数，有稳定依赖或生命周期再使用类。Protocol 用于真实替换/隔离边界，不为每类增加 Impl、BaseService、Manager。身份、教学场所适用范围、设备/工单事实及资料发布由对应Java服务提供；用户自述和模型假设须保留不同来源，AI 不直接读写兄弟服务库。自助按 roomId、目录和可选设备从 ticket 取权威上下文；检查回执可记录临时恢复，正式修复以人工原故障复测为准。
 
 ## 2. 命名、导入与类型
 
@@ -66,7 +66,7 @@ def validate_citations(answer: str, evidence: list[Evidence]) -> CitationValidat
 
 async用于实际异步I/O，同步解码、文件及SDK调用明确放置边界，不长期阻塞事件循环。asyncio.run只在同步顶层使用。Java调用使用grpc.aio Channel/stub，HTTPX用于MinerU/ES/Qdrant等供应商HTTP；Channel、HTTP/模型客户端、数据库engine、流、句柄与线程/进程池由创建者关闭，限定所属进程与事件循环，AsyncSession不跨并发任务共享。
 
-API进程通过FastAPI lifespan在同一事件循环启动/有界关闭grpc.aio服务，同时提供HTTP与RPC；任一监听启动失败整体readiness失败，不留下半启动服务。RPC Channel按进程/目标复用，验证TLS/主机名、服务凭据、方法白名单及用户授权；默认禁业务自动重试与无限wait-for-ready，显式Deadline受父剩余预算限制。receiver的同步RocketMQ SDK边界与业务grpc.aio是不同客户端，不跨事件循环复用资源。
+API进程通过FastAPI lifespan在同一事件循环启动/有界关闭grpc.aio服务，同时提供HTTP与RPC；任一监听启动失败整体readiness失败，不留下半启动服务。RPC Channel按进程/目标复用，验证TLS/主机名、服务凭据、方法白名单及用户授权；默认禁业务自动重试与无限wait-for-ready，显式Deadline受父剩余预算限制。receiver的同步RocketMQ SDK边界与业务grpc.aio是不同一学校端，不跨事件循环复用资源。
 
 每个 Task 有所有者、引用、异常收集和取消回收路径，相关任务使用结构化作用域。持久任务由独立 worker 进程按数据库领取，Web 的 BackgroundTasks 不承担可靠解析或付费生成。解析与排障分别设置有界并发、批量和内存预算。等待用户操作/补充时保存待答项并结束本轮，不把本地AskUser阻塞等待移入服务端worker。
 

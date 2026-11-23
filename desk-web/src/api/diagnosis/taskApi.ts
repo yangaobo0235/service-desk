@@ -45,6 +45,7 @@ export function task(value: unknown) {
     conversationId: identifier(o.conversationId),
     serviceItemId: nullable(identifier)(o.serviceItemId),
     deviceId: nullable(identifier)(o.deviceId),
+    roomId: nullable(identifier)(o.roomId ?? null),
     goal: text(o.goal),
     status: taskStatus(o.status),
     taskStateVersion: decimal(o.taskStateVersion),

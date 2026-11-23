@@ -33,9 +33,8 @@ public class OnsiteFinishForm extends com.yangaobo.servicedesk.ticket.model.form
     @Pattern(regexp = "VISITED|NOT_PERFORMED")
     private String finishResult;
     /**
-     * 已核验的实际执行人，未执行同样明确本次负责人员。
+     * 仅已到访登记实际执行人。
      */
-    @NotNull
     @com.yangaobo.servicedesk.common.validator.Identifier
     private String performedBy;
     /**

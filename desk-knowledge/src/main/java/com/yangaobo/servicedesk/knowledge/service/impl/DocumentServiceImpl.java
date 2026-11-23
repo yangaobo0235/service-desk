@@ -295,6 +295,9 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
                     document.setRevisionLabel(form.getRevisionLabel());
                     document.setIssuedOn(form.getIssuedOn());
                     document.setApplicabilityNote(form.getApplicabilityNote());
+                    document.setProcedureReviewSha256(null);
+                    document.setProcedureReviewedAt(null);
+                    document.setProcedureReviewedBy(null);
                     replaceRules(document.getId(), form.getRules(), now);
                     touch(document, now);
                     event(actor, document, "METADATA_CHANGED", null, before, now);
@@ -542,9 +545,9 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
                     || !Objects.equals(snapshot.getProcedureSha256(), document.getProcedureSha256()))
                 throw new BusinessException(CommonErrorCode.CONFLICT);
             LocalDateTime now = baseMapper.decisionTime();
-            document.setProcedureValidatedSha256(document.getProcedureSha256());
-            document.setProcedureValidatedAt(now);
-            document.setProcedureValidatedBy(actor.getOwnerId());
+            document.setProcedureReviewSha256(reviewDigest(document));
+            document.setProcedureReviewedAt(now);
+            document.setProcedureReviewedBy(actor.getOwnerId());
             touch(document, now);
             var result = view(document);
             var details = objectMapper.createObjectNode().put("schema_version", 1)
@@ -682,7 +685,7 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
      */
     private void procedureReady(DocumentEntity document) {
         if (document.getProcedureDefinition() != null
-                && (document.getProcedureSha256() == null || !document.getProcedureSha256().equals(document.getProcedureValidatedSha256())))
+                && (document.getProcedureSha256() == null || !reviewDigest(document).equals(document.getProcedureReviewSha256())))
             throw new BusinessException(DocumentErrorCode.PUBLICATION_NOT_READY);
     }
 
@@ -706,12 +709,15 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
     private void verifyRuleCatalog(IdentityDTO actor, List<DocumentRuleForm> values) {
         var projects = new HashSet<String>();
         var models = new HashSet<String>();
+        var rooms = new HashSet<String>();
         for (var value : values) {
             projects.add(value.getServiceItemId());
+            if (value.getRoomId() != null) rooms.add(value.getRoomId());
             if (value.getProductModelId() != null) models.add(value.getProductModelId());
         }
-        supportVerificationClient.catalog(actor, projects, false);
-        supportVerificationClient.catalog(actor, models, true);
+        supportVerificationClient.catalog(actor, projects, "SERVICE");
+        supportVerificationClient.catalog(actor, rooms, "ROOM");
+        supportVerificationClient.catalog(actor, models, "MODEL");
     }
 
     /**
@@ -743,6 +749,7 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
             rule.setRuleNumber(++number);
             rule.setServiceItemId(form.getServiceItemId());
             rule.setProductModelId(form.getProductModelId());
+            rule.setRoomId(form.getRoomId());
             rule.setOsName(form.getOsName());
             rule.setOsVersion(form.getOsVersion());
             rule.setSoftwareName(form.getSoftwareName());
@@ -871,6 +878,7 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
                                     var form = new DocumentRuleForm();
                                     form.setServiceItemId(rule.getServiceItemId());
                                     form.setProductModelId(rule.getProductModelId());
+                                    form.setRoomId(rule.getRoomId());
                                     form.setOsName(rule.getOsName());
                                     form.setOsVersion(rule.getOsVersion());
                                     form.setSoftwareName(rule.getSoftwareName());
@@ -887,5 +895,13 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
      */
     private String id() {
         return IdentifierGenerator.next();
+    }
+
+    /** 将人工审核绑定到修订、原件、受众和顺序无关的适用规则。 */
+    private String reviewDigest(DocumentEntity document) {
+        var scope = view(document).getRules().stream().map(knowledgeDigest::hash).sorted().toList();
+        var series = documentSeriesMapper.selectById(document.getSeriesId());
+        return knowledgeDigest.hash(java.util.Map.of("revision", document.getId(), "file", document.getFileSha256(),
+                "procedure", document.getProcedureSha256(), "audience", series.getAudience(), "rules", scope));
     }
 }

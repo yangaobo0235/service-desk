@@ -10,16 +10,16 @@ import {
 
 export const category = choices(
   'TERMINAL',
-  'PRINTING',
+  'TEACHING_AV',
   'NETWORK',
-  'OFFICE_SOFTWARE',
+  'TEACHING_SOFTWARE',
 )
 export type Category = ReturnType<typeof category>
 export const categoryNames: Record<Category, string> = {
-  TERMINAL: '办公终端',
-  PRINTING: '打印服务',
+  TERMINAL: '教学终端',
+  TEACHING_AV: '教学影音',
   NETWORK: '网络连接',
-  OFFICE_SOFTWARE: '办公软件',
+  TEACHING_SOFTWARE: '教学软件',
 }
 export const connectionType = choices(
   'USB',
@@ -71,6 +71,12 @@ export function serviceItem(v: unknown) {
     category: category(o.category),
     serviceName: text(o.serviceName),
     supportScope: text(o.supportScope),
+    roomScope: choices(
+      'MULTIMEDIA_CLASSROOM',
+      'COMPUTER_LAB',
+      'BOTH',
+    )(o.roomScope),
+    dutyQueue: choices('GENERAL', 'AV', 'LAB', 'NETWORK')(o.dutyQueue),
     onsiteSupported: bool(o.onsiteSupported),
     status: choices('ACTIVE', 'DISABLED')(o.status),
     rowVersion: decimal(o.rowVersion),
@@ -81,25 +87,9 @@ export function entitledService(v: unknown) {
   const o = record(v)
   return {
     item: serviceItem(o.item),
-    startsOn: text(o.startsOn),
-    endsOn: text(o.endsOn),
   }
 }
 export type EntitledService = ReturnType<typeof entitledService>
-export function entitlement(v: unknown) {
-  const o = record(v)
-  return {
-    id: identifier(o.id),
-    customerId: identifier(o.customerId),
-    serviceItemId: identifier(o.serviceItemId),
-    startsOn: text(o.startsOn),
-    endsOn: text(o.endsOn),
-    status: choices('ACTIVE', 'SUSPENDED')(o.status),
-    rowVersion: decimal(o.rowVersion),
-    changeReason: text(o.changeReason),
-  }
-}
-export type Entitlement = ReturnType<typeof entitlement>
 export function productModel(v: unknown) {
   const o = record(v)
   return {
@@ -119,6 +109,8 @@ export function device(v: unknown) {
     id: identifier(o.id),
     customerId: identifier(o.customerId),
     productModelId: identifier(o.productModelId),
+    roomId: nullable(identifier)(o.roomId ?? null),
+    stationCode: nullable(text)(o.stationCode ?? null),
     assetCode: text(o.assetCode),
     serialNumber: nullable(text)(o.serialNumber),
     location: nullable(text)(o.location),

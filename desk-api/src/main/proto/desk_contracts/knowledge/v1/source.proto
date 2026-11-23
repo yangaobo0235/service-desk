@@ -39,6 +39,7 @@ message SourceQuery {
   // ResolveContext返回的实际引用约束；普通新检索不填写。
   optional string referenced_document_id = 9;
   optional string referenced_index_job_id = 10;
+  optional string room_id = 11;
 }
 message KnowledgeSource {
   string document_id = 1;

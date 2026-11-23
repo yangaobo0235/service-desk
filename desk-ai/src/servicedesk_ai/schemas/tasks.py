@@ -253,6 +253,7 @@ class TaskCreate(DiagnosisInput):
     client_action_id: Identifier
     goal: str = Field(min_length=1, max_length=1000)
     service_item_id: Identifier | None = None
+    room_id: Identifier | None = None
     device_id: Identifier | None = None
     support_context: SupportEnvironment | None = None
 
@@ -376,6 +377,8 @@ class ContextChange(WireModel):
     scope_changed: bool
     previous_service_item_id: Identifier | None = None
     current_service_item_id: Identifier | None = None
+    previous_room_id: Identifier | None = None
+    current_room_id: Identifier | None = None
     previous_device_id: Identifier | None = None
     current_device_id: Identifier | None = None
     previous_product_model_id: Identifier | None = None

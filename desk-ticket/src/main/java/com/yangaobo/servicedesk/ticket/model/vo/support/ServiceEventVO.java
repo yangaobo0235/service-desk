@@ -33,13 +33,6 @@ public class ServiceEventVO implements Serializable {
     @Schema(description = "本地FK→it_service_item。")
     private String serviceItemId;
 
-    /**
-     * 资格事件必填，本地复合FK(entitlement_id,service_item_id)→it_service_entitlement(id,service_item_id)。
-     */
-    @Schema(
-            description =
-                    "资格事件必填，本地复合FK(entitlement_id,service_item_id)→it_service_entitlement(id,service_item_id)。")
-    private String entitlementId;
 
     /**
      * 外部真实操作者账号。
@@ -64,4 +57,8 @@ public class ServiceEventVO implements Serializable {
      */
     @Schema(description = "业务变更提交时间。")
     private Instant createdAt;
+    /** 教学场所。 */
+    private String roomId;
+    /** 教学资产。 */
+    private String deviceId;
 }

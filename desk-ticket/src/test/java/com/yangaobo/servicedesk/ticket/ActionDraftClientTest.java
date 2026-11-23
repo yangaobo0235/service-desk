@@ -127,6 +127,6 @@ class ActionDraftClientTest {
         actor.setAuthVersion(0L);
         var input = new ObjectMapper().createObjectNode().put("sourceDraftRootId", root)
                 .put("contentSha256", DIGEST).put("title", "合成标题").put("symptom", "未恢复");
-        return client.validate(actor, DRAFT, "CREATE_TICKET", "1".repeat(32), "2".repeat(32), null, null, null, input);
+        return client.validate(actor, DRAFT, "CREATE_TICKET", "1".repeat(32), "2".repeat(32), null, null, null, null, input);
     }
 }

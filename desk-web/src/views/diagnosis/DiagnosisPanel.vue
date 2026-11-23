@@ -40,7 +40,11 @@ import type {
   TaskAction,
   TaskInput,
 } from '../../api/diagnosis/types'
-import { listServices, listDevices } from '../../api/support/supportApi'
+import {
+  listServices,
+  listDevices,
+  listRooms,
+} from '../../api/support/supportApi'
 import {
   blankContext,
   type EntitledService,
@@ -146,6 +150,10 @@ const services = ref<EntitledService[]>([]),
   devicePage = ref(1),
   serviceTotal = ref('0'),
   deviceTotal = ref('0')
+const rooms = ref<Awaited<ReturnType<typeof listRooms>>['records']>([])
+const roomPage = ref(1),
+  roomTotal = ref('0'),
+  roomId = ref<string | null>(null)
 const serviceItemId = ref(''),
   deviceId = ref<string | null>(null),
   title = ref(
@@ -491,6 +499,8 @@ function finishTask(action: 'close' | 'cancel' | 'report-outcome') {
 function newTask() {
   void run(async () => {
     if (!conversation.value || conversation.value.mode === 'CONSULT') return
+    if (!pendingTask.value && !props.ticket && !roomId.value)
+      throw new Error('请选择教学场所')
     pendingTask.value ??= {
       conversationId: conversation.value.id,
       form: {
@@ -501,6 +511,7 @@ function newTask() {
           : {
               serviceItemId: serviceItemId.value || null,
               deviceId: deviceId.value || null,
+              roomId: roomId.value || null,
               supportContext: { ...context.value },
             }),
       },
@@ -552,6 +563,13 @@ function select(value: Conversation) {
 }
 function create() {
   void run(async () => {
+    if (
+      !pendingCreate.value &&
+      !props.ticket &&
+      mode.value !== 'CONSULT' &&
+      !roomId.value
+    )
+      throw new Error('请选择教学场所')
     pendingCreate.value ??= {
       conversation: {
         mode: mode.value,
@@ -574,6 +592,7 @@ function create() {
                 : {
                     serviceItemId: serviceItemId.value || null,
                     deviceId: deviceId.value || null,
+                    roomId: roomId.value || null,
                     supportContext: { ...context.value },
                   }),
             },
@@ -818,13 +837,18 @@ function remove() {
     await loadList()
   })
 }
-function moreOptions(kind: 'services' | 'devices') {
+function moreOptions(kind: 'services' | 'devices' | 'rooms') {
   void run(async () => {
     if (kind === 'services') {
       const value = await listServices(undefined, signal, servicePage.value + 1)
       services.value.push(...value.records)
       serviceTotal.value = value.total
       servicePage.value++
+    } else if (kind === 'rooms') {
+      const page = await listRooms(roomPage.value + 1, signal)
+      rooms.value.push(...page.records)
+      roomTotal.value = page.total
+      roomPage.value++
     } else {
       const value = await listDevices(undefined, signal, devicePage.value + 1)
       devices.value.push(...value.records)
@@ -837,11 +861,14 @@ onMounted(() => {
   void run(async () => {
     await loadList()
     if (!props.ticket) {
-      const [s, d] = await Promise.all([
+      const [s, d, roomList] = await Promise.all([
         listServices(undefined, signal),
         listDevices(undefined, signal),
+        listRooms(1, signal),
       ])
       services.value = s.records
+      rooms.value = roomList.records
+      roomTotal.value = roomList.total
       devices.value = d.records
       serviceTotal.value = s.total
       deviceTotal.value = d.total
@@ -937,7 +964,7 @@ function factPageNext() {
       >会话用途<ElSelect v-model="selectedMode" :disabled="selectionLocked"
         ><ElOption
           value="CUSTOMER_SELF_SERVICE"
-          label="办公 IT 自助排障" /><ElOption
+          label="教学 IT 自助排障" /><ElOption
           value="CONSULT"
           label="普通咨询（不访问业务资料）" /></ElSelect
     ></label>
@@ -981,9 +1008,27 @@ function factPageNext() {
               :value="row.item.id"
               :label="row.item.serviceName" /></ElSelect></label
         ><label
+          >教学场所<ElSelect
+            v-model="roomId"
+            clearable
+            @change="deviceId = null"
+            ><ElOption
+              v-for="room in rooms"
+              :key="room.id"
+              :value="room.id"
+              :label="room.label" /></ElSelect></label
+        ><ElButton
+          v-if="BigInt(rooms.length) < BigInt(roomTotal)"
+          :disabled="busy"
+          @click="moreOptions('rooms')"
+          >更多场所</ElButton
+        ><label
           >设备（可空）<ElSelect v-model="deviceId" clearable
             ><ElOption
-              v-for="row in devices.filter((row) => row.status === 'ACTIVE')"
+              v-for="row in devices.filter(
+                (row) =>
+                  row.status === 'ACTIVE' && (!roomId || row.roomId === roomId),
+              )"
               :key="row.id"
               :value="row.id"
               :label="row.assetCode" /></ElSelect></label
@@ -1252,7 +1297,7 @@ function factPageNext() {
                 )
               "
               @click="makeDraft('REQUEST_INFORMATION')"
-              >形成客户补充请求草稿</ElButton
+              >形成报障人补充请求草稿</ElButton
             ></template
           ><ElButton v-if="pendingDraft" :disabled="busy" @click="recoverDraft"
             >核对原草稿</ElButton

@@ -46,7 +46,7 @@ spring:
             - id: ticket
               uri: ${desk.downstream.ticket}
               predicates:
-                - Path=/api/v1/tickets/**,/api/v1/attachments/**,/api/v1/admin/service-item/**,/api/v1/admin/service-entitlement/**,/api/v1/admin/product-model/**,/api/v1/admin/device/**,/api/v1/admin/onsite-slot/**,/api/v1/admin/onsite-booking/**
+                - Path=/api/v1/tickets/**,/api/v1/attachments/**,/api/v1/admin/service-item/**,/api/v1/admin/teaching-space/**,/api/v1/admin/product-model/**,/api/v1/admin/device/**,/api/v1/admin/onsite-slot/**,/api/v1/admin/onsite-booking/**
             - id: knowledge
               metadata:
                 response-timeout: 60000

@@ -52,6 +52,7 @@ class TaskAccess:
         *,
         service_item_id: str | None,
         device_id: str | None,
+        room_id: str | None = None,
         reported: SupportEnvironment,
         new_execution: bool,
         history_ticket_id: str | None = None,
@@ -72,6 +73,7 @@ class TaskAccess:
                         actor=actor.actor,
                         service_item_id=service_item_id,
                         device_id=device_id,
+                        room_id=room_id,
                         purpose="NEW_SELF_SERVICE" if new_execution else "HISTORY",
                         ticket_id=history_ticket_id if not new_execution else None,
                         environment=Environment(**reported.model_dump(exclude_none=True)),
@@ -94,9 +96,11 @@ class TaskAccess:
                 or not value.HasField("ticket_event_sequence")
             ):
                 raise BusinessError(CommonErrorCode.UPSTREAM_PROTOCOL_ERROR)
-        elif (value.service_item_id or None) != service_item_id or (
-            value.device_id or None
-        ) != device_id:
+        elif (
+            (value.service_item_id or None) != service_item_id
+            or (value.device_id or None) != device_id
+            or (room_id is not None and value.room_id != room_id)
+        ):
             raise BusinessError(CommonErrorCode.UPSTREAM_PROTOCOL_ERROR)
         return value
 
@@ -113,6 +117,7 @@ class TaskAccess:
             conversation,
             service_item_id=value.service_item_id,
             device_id=value.device_id,
+            room_id=value.room_id,
             reported=environment,
             new_execution=new_execution,
             history_ticket_id=value.handover_ticket_id,

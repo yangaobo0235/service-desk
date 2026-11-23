@@ -141,6 +141,7 @@ class RunService:
             if conversation.mode == "TECHNICIAN_ASSIST" and (
                 external.diagnosis_context_version != task.diagnosis_context_version
                 or (external.service_item_id or None) != task.service_item_id
+                or (external.room_id or None) != task.room_id
                 or (external.device_id or None) != task.device_id
                 or (external.product_model_id or None) != task.product_model_id
             ):
@@ -162,6 +163,8 @@ class RunService:
                         title=external.title,
                         symptom=external.symptom,
                         attempted_actions=external.attempted_actions or None,
+                        teaching_impact=external.teaching_impact or None,
+                        retest_outcome=external.retest_outcome or None,
                         ticket_row_version=external.ticket_row_version,
                         ticket_event_sequence=external.ticket_event_sequence,
                     )
@@ -344,6 +347,7 @@ class RunService:
             customer_id=conversation.customer_id,
             service_item_id=task.service_item_id if task else None,
             device_id=task.device_id if task else None,
+            room_id=task.room_id if task else None,
             product_model_id=task.product_model_id if task else None,
             ticket_id=conversation.ticket_id,
             support_context=task.support_context if task else None,

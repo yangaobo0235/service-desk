@@ -53,10 +53,6 @@ from servicedesk_ai.schemas.runs import (
     ProcedureResult,
     RunResult,
 )
-from servicedesk_ai.schemas.tasks import (
-    AnswerSchema,
-    CheckProposal,
-)
 from servicedesk_ai.services.evidence import Evidence, EvidenceService, actor_ref
 from servicedesk_ai.services.model_calls import ModelCalls, RecordedResponse
 from servicedesk_ai.services.run_completion import (
@@ -268,33 +264,7 @@ class RunWorker:
             )
             return
         run, messages = await self.context_builder.build(run)
-        environment = run.context_manifest.support_context
-        if (
-            run.task_id
-            and not run.context_manifest.checks
-            and (
-                not run.context_manifest.service_item_id
-                or environment is None
-                or not (environment.os_name or environment.software_name)
-            )
-        ):
-            await self.finish(
-                run,
-                RunResult(
-                    answer_type="CLARIFICATION",
-                    text="请补充当前系统或软件名称、版本，以及准确的支持项目；不确定的信息保持未知。",
-                    checks=[
-                        CheckProposal(
-                            check_key="support_environment",
-                            check_kind="CLARIFICATION",
-                            instruction="当前使用什么系统或软件及版本？",
-                            answer_schema=AnswerSchema(kind="TEXT"),
-                            dependency_fields=["os_name", "software_name"],
-                        )
-                    ],
-                ),
-            )
-            return
+        # 教室影音、终端和资源访问可在未知系统版本下受理。按当前任务事实决定澄清项。
         definitions = self.tools.definitions(run)
         finalizing = not definitions
         corrections = 0

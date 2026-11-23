@@ -7,6 +7,8 @@ import com.yangaobo.servicedesk.common.base.PageVO;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEntity;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.OnsiteEligibilityForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketActionForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TeachingImpactForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketRetestForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketAssignmentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketCommentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketContentForm;
@@ -134,4 +136,8 @@ public interface ITicketService extends IService<TicketEntity> {
      * 按原动作键查询已提交回执。
      */
     TicketActionReceiptVO actionReceipt(IdentityDTO actor, String ticketId, String key);
+    /** 登记课堂影响与临时措施。 */
+    TicketActionReceiptVO updateImpact(IdentityDTO actor, String id, TeachingImpactForm form);
+    /** 登记原故障目标复测。 */
+    TicketActionReceiptVO recordRetest(IdentityDTO actor, String id, TicketRetestForm form);
 }

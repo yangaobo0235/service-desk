@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { impactLabels } from '../../api/ticket/types'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
@@ -86,7 +87,7 @@ const eventNames: Record<string, string> = {
   COMMENTED: '处理记录',
   RESOLVED: '处理结果',
   CLOSED: '已结单',
-  UNRESOLVED: '客户反馈未解决',
+  UNRESOLVED: '师生反馈未解决',
   CANCELLED: '已取消',
   ACCEPTANCE_OVERDUE: '受理超期',
 }
@@ -106,6 +107,18 @@ const eventNames: Record<string, string> = {
       <section class="card ticket-heading" aria-labelledby="ticket-title">
         <p class="subtle">{{ ticket.ticketNo }}</p>
         <h1 id="ticket-title">{{ ticket.title }}</h1>
+        <p>
+          课堂影响 · {{ impactLabels[ticket.teachingImpact] }}
+          {{ ticket.workaround }}
+        </p>
+        <p>
+          第 {{ ticket.repairRound }} 轮原功能复测 ·
+          {{
+            { PASS: '通过', FAIL: '未通过', INCONCLUSIVE: '无法判定' }[
+              ticket.retestOutcome ?? 'INCONCLUSIVE'
+            ]
+          }}{{ ticket.retestOutcome ? '' : '（尚未登记）' }}
+        </p>
         <div class="toolbar">
           <ElTag :type="TICKET_TONES[ticket.status]">{{
             statusNames[ticket.status]
@@ -131,7 +144,7 @@ const eventNames: Record<string, string> = {
         <p v-if="ticket.closureReason">
           结单原因：{{
             ticket.closureReason === 'CUSTOMER_CONFIRMED'
-              ? '客户确认处理结果'
+              ? '报障人确认处理结果'
               : ticket.closureReason === 'CONFIRMATION_TIMEOUT'
                 ? '72小时未反馈自动结单，不代表已修复'
                 : '历史未知'

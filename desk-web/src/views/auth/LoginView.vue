@@ -24,7 +24,7 @@ function submit() {
       <strong class="login-name">Service Desk</strong>
       <div>
         <div class="login-symbol" aria-hidden="true">SD</div>
-        <h2 id="login-brand-title">办公 IT 服务台</h2>
+        <h2 id="login-brand-title">教学 IT 服务台</h2>
         <p>报修、排查和服务进度，一处查看。</p>
       </div>
     </section>

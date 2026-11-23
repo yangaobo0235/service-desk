@@ -74,6 +74,7 @@ class DiagnosisTask:
     created_at: datetime
     updated_at: datetime
     row_version: int
+    room_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -598,16 +599,17 @@ async def insert_task(db: AsyncConnection, value: DiagnosisTask) -> None:
     await db.execute(
         text("""
         INSERT INTO ai_diagnosis_task(id,conversation_id,service_item_id,device_id,product_model_id,
-            create_action_id,create_request_hash,goal,support_context,hypothesis_state,
+            room_id,create_action_id,create_request_hash,goal,support_context,hypothesis_state,
             diagnosis_context_version,ticket_event_sequence,budget_policy,created_at,updated_at)
-        VALUES (:id,:conversation,:service,:device,:model,:key,:hash,:goal,:context,:hypotheses,
-                :context_version,:sequence,:budget,:now,:now)
+        VALUES (:id,:conversation,:service,:device,:model,:room,:key,:hash,:goal,:context,
+                :hypotheses,:context_version,:sequence,:budget,:now,:now)
     """),
         {
             "id": value.id,
             "conversation": value.conversation_id,
             "service": value.service_item_id,
             "device": value.device_id,
+            "room": value.room_id,
             "model": value.product_model_id,
             "key": value.create_action_id,
             "hash": value.create_request_hash,
@@ -739,12 +741,13 @@ async def synchronize_scope(
     device_id: str | None,
     product_model_id: str | None,
     event_sequence: int,
+    room_id: str | None,
 ) -> None:
     """同步可信范围或首次分类，范围变化撤销原规程绑定，历史检查和来源保留。"""
     result = await db.execute(
         text("""
         UPDATE ai_diagnosis_task SET service_item_id=:service,device_id=:device,
-            product_model_id=:model,ticket_event_sequence=:sequence,
+            product_model_id=:model,room_id=:room,ticket_event_sequence=:sequence,
             procedure_document_id=IF(:scope_changed,NULL,procedure_document_id),
             procedure_sha256=IF(:scope_changed,NULL,procedure_sha256)
         WHERE id=:id AND row_version=:version
@@ -754,10 +757,16 @@ async def synchronize_scope(
             "version": value.row_version,
             "service": service_item_id,
             "device": device_id,
+            "room": room_id,
             "model": product_model_id,
             "sequence": event_sequence,
-            "scope_changed": (value.service_item_id, value.device_id, value.product_model_id)
-            != (service_item_id, device_id, product_model_id),
+            "scope_changed": (
+                value.service_item_id,
+                value.device_id,
+                value.product_model_id,
+                value.room_id,
+            )
+            != (service_item_id, device_id, product_model_id, room_id),
         },
     )
     if result.rowcount != 1:

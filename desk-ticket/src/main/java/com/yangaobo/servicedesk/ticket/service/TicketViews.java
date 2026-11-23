@@ -2,14 +2,12 @@ package com.yangaobo.servicedesk.ticket.service;
 
 import com.yangaobo.servicedesk.ticket.model.entity.DeviceEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.ProductModelEntity;
-import com.yangaobo.servicedesk.ticket.model.entity.ServiceEntitlementEntity;
-import com.yangaobo.servicedesk.ticket.model.entity.ServiceEventEntity;
+import com.yangaobo.servicedesk.ticket.model.entity.CatalogEventEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.ServiceItemEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEventEntity;
 import com.yangaobo.servicedesk.ticket.model.vo.device.DeviceVO;
 import com.yangaobo.servicedesk.ticket.model.vo.device.ProductModelVO;
-import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceEntitlementVO;
 import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceEventVO;
 import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceItemVO;
 import com.yangaobo.servicedesk.ticket.model.vo.ticket.TicketEventVO;
@@ -38,6 +36,8 @@ public final class TicketViews {
         result.setServiceCode(entity.getServiceCode());
         result.setCategory(entity.getCategory());
         result.setServiceName(entity.getServiceName());
+        result.setRoomScope(entity.getRoomScope());
+        result.setDutyQueue(entity.getDutyQueue());
         result.setSupportScope(entity.getSupportScope());
         result.setOnsiteSupported(entity.getOnsiteSupported());
         result.setStatus(entity.getStatus());
@@ -55,37 +55,14 @@ public final class TicketViews {
     }
 
     /**
-     * 显式投影ServiceEntitlement安全字段。
-     */
-    public static ServiceEntitlementVO of(ServiceEntitlementEntity entity) {
-        ServiceEntitlementVO result = new ServiceEntitlementVO();
-        result.setId(entity.getId());
-        result.setCustomerId(entity.getCustomerId());
-        result.setServiceItemId(entity.getServiceItemId());
-        result.setStartsOn(entity.getStartsOn());
-        result.setEndsOn(entity.getEndsOn());
-        result.setStatus(entity.getStatus());
-        result.setChangeReason(entity.getChangeReason());
-        result.setCreatedAt(
-                entity.getCreatedAt() == null
-                        ? null
-                        : entity.getCreatedAt().toInstant(ZoneOffset.UTC));
-        result.setUpdatedAt(
-                entity.getUpdatedAt() == null
-                        ? null
-                        : entity.getUpdatedAt().toInstant(ZoneOffset.UTC));
-        result.setRowVersion(entity.getRowVersion());
-        return result;
-    }
-
-    /**
      * 显式投影ServiceEvent安全字段。
      */
-    public static ServiceEventVO of(ServiceEventEntity entity) {
+    public static ServiceEventVO of(CatalogEventEntity entity) {
         ServiceEventVO result = new ServiceEventVO();
+        result.setRoomId(entity.getRoomId());
+        result.setDeviceId(entity.getDeviceId());
         result.setId(entity.getId());
         result.setServiceItemId(entity.getServiceItemId());
-        result.setEntitlementId(entity.getEntitlementId());
         result.setActorId(entity.getActorId());
         result.setEventType(entity.getEventType());
         result.setDetails(ServiceAuditViews.details(entity.getDetails()));
@@ -124,6 +101,8 @@ public final class TicketViews {
      */
     public static DeviceVO of(DeviceEntity entity) {
         DeviceVO result = new DeviceVO();
+        result.setRoomId(entity.getRoomId());
+        result.setStationCode(entity.getStationCode());
         result.setId(entity.getId());
         result.setCustomerId(entity.getCustomerId());
         result.setProductModelId(entity.getProductModelId());
@@ -160,13 +139,22 @@ public final class TicketViews {
         result.setCustomerId(entity.getCustomerId());
         result.setRequesterId(entity.getRequesterId());
         result.setServiceItemId(entity.getServiceItemId());
-        result.setEntitlementId(entity.getEntitlementId());
         result.setServiceScopeSnapshot(TicketSnapshotViews.scope(entity.getServiceScopeSnapshot()));
         result.setDeviceId(entity.getDeviceId());
         result.setDeviceSnapshot(TicketSnapshotViews.device(entity.getDeviceSnapshot()));
         result.setSupportContext(TicketSnapshotViews.context(entity.getSupportContext()));
         result.setServiceAreaCode(entity.getServiceAreaCode());
         result.setServiceLocation(entity.getServiceLocation());
+        result.setTeachingImpact(entity.getTeachingImpact());
+        result.setRoomId(entity.getRoomId());
+        result.setRoomSnapshot(entity.getRoomSnapshot());
+        result.setDutyQueue(entity.getDutyQueue());
+        result.setWorkaround(entity.getWorkaround());
+        result.setFaultTarget(entity.getFaultTarget());
+        result.setRepairRound(entity.getRepairRound());
+        result.setRetestOutcome(entity.getRetestOutcome());
+        result.setRetestSequence(entity.getRetestSequence());
+        result.setTargetDigest(entity.getFaultTarget() == null ? null : entity.getFaultTarget().path("targetDigest").textValue());
         result.setTitle(entity.getTitle());
         result.setSymptom(entity.getSymptom());
         result.setAttemptedActions(entity.getAttemptedActions());

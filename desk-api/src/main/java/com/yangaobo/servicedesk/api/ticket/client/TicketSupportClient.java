@@ -40,4 +40,11 @@ public interface TicketSupportClient {
     Result<java.util.List<CatalogEntryDTO>> models(
             @RequestHeader("Authorization") String authorization,
             @RequestBody CatalogQueryForm form);
+    /**
+     * 当前有权知识管理员核对教学场所新增关联资格。
+     */
+    @PostMapping("/internal/v1/teaching-spaces/query")
+    Result<java.util.List<CatalogEntryDTO>> rooms(
+            @RequestHeader("Authorization") String authorization,
+            @RequestBody CatalogQueryForm form);
 }

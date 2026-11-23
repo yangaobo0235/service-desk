@@ -102,7 +102,7 @@ def source_query(run: RunLease, actor: ActorRef | None = None) -> SourceQuery:
             else {}
         ),
     )
-    for name in ("service_item_id", "device_id", "ticket_id"):
+    for name in ("service_item_id", "device_id", "ticket_id", "room_id"):
         value = getattr(snapshot, name)
         if value:
             setattr(result, name, value)

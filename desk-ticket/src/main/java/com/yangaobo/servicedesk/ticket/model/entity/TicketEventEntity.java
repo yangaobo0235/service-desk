@@ -67,21 +67,6 @@ public class TicketEventEntity implements Serializable {
     private String actorId;
 
     /**
-     * 人工动作重试键，CREATED由工单创建键负责，SYSTEM为空。
-     */
-    private String clientActionId;
-
-    /**
-     * 外部ai_action_draft逻辑ID，非空唯一，仅人工记录/解决采用草稿时填写。
-     */
-    private String sourceDraftId;
-
-    /**
-     * 人工动作类型、期望版本及语义输入摘要，与 client_action_id 同空同有。
-     */
-    private String actionRequestHash;
-
-    /**
      * PUBLIC / INTERNAL。
      */
     private String visibility;

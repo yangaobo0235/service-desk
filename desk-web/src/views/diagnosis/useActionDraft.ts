@@ -338,6 +338,7 @@ export function useActionDraft(options: {
               attemptedActions: draftContent.value.attemptedActions || null,
               serviceItemId: task.value.serviceItemId,
               deviceId: task.value.deviceId,
+              roomId: task.value.roomId,
               supportContext: { ...task.value.supportContext },
               serviceAreaCode: null,
               serviceLocation: null,

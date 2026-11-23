@@ -25,6 +25,11 @@ public class OnsiteSlotForm implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /** 预约容量所属学校。 */
+    @NotNull
+    @com.yangaobo.servicedesk.common.validator.Identifier
+    private String schoolId;
+
     /**
      * 服务区域。
      */
@@ -39,6 +44,10 @@ public class OnsiteSlotForm implements Serializable {
     @Schema(description = "带时区的窗口开始")
     @NotNull
     private OffsetDateTime startsAt;
+
+    /** 带时区的到访截止时刻。 */
+    @NotNull
+    private OffsetDateTime endsAt;
 
     /**
      * 带时区的开放时刻。

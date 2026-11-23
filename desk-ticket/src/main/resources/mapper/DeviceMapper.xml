@@ -6,46 +6,27 @@
     <id column="id" property="id"/>
   </resultMap>
 
+  <sql id="entityColumns">
+    d.id, d.school_id AS customer_id, d.product_model_id, d.room_id, d.station_code,
+    d.asset_code, d.serial_number, CONCAT(s.building_name, ' ', s.room_label) AS location,
+    s.service_area_code, d.status, d.created_by, d.created_at, d.updated_at, d.row_version
+  </sql>
+  <sql id="joinedRoom">
+    FROM it_device d JOIN it_teaching_space s ON s.id=d.room_id AND s.school_id=d.school_id
+  </sql>
+  <select id="readWithRoom" resultMap="entityMap">
+    SELECT <include refid="entityColumns"/> <include refid="joinedRoom"/> WHERE d.id=#{id}
+  </select>
   <select id="lock" resultMap="entityMap">
-    SELECT
-      id,
-      customer_id,
-      product_model_id,
-      asset_code,
-      serial_number,
-      location,
-      service_area_code,
-      status,
-      created_by,
-      created_at,
-      updated_at,
-      row_version
-    FROM it_device
-    WHERE id = #{id}
-    FOR UPDATE
+    SELECT <include refid="entityColumns"/> <include refid="joinedRoom"/> WHERE d.id=#{id} FOR UPDATE OF d
   </select>
 
-  <sql id="entityColumns">
-    id,
-    customer_id,
-    product_model_id,
-    asset_code,
-    serial_number,
-    location,
-    service_area_code,
-    status,
-    created_by,
-    created_at,
-    updated_at,
-    row_version
-  </sql>
-
   <sql id="countDevicesFromWhere">
-    FROM it_device
+    <include refid="joinedRoom"/>
     <where>
       <choose>
         <when test="customerIds != null and customerIds.size() > 0">
-          customer_id IN
+          d.school_id IN
           <foreach collection="customerIds" item="customerId" open="(" close=")" separator=",">
             #{customerId}
           </foreach>
@@ -55,7 +36,7 @@
         </otherwise>
       </choose>
       <if test="status != null">
-        AND status = #{status}
+        AND d.status = #{status}
       </if>
     </where>
   </sql>
@@ -64,7 +45,7 @@
     SELECT
       <include refid="entityColumns"/>
     <include refid="countDevicesFromWhere"/>
-    ORDER BY id
+    ORDER BY d.id
     LIMIT #{limit}
     OFFSET #{offset}
   </select>

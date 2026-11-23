@@ -10,7 +10,7 @@
     SELECT
       id,
       service_code,
-      category,
+      category, room_scope, duty_queue,
       service_name,
       support_scope,
       onsite_supported,
@@ -29,7 +29,7 @@
   <sql id="entityColumns">
     id,
     service_code,
-    category,
+    category, room_scope, duty_queue,
     service_name,
     support_scope,
     onsite_supported,

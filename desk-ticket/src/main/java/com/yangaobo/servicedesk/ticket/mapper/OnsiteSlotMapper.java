@@ -19,6 +19,10 @@ public interface OnsiteSlotMapper extends BaseMapper<OnsiteSlotEntity> {
      */
     OnsiteSlotEntity lock(@Param("id") String id);
 
+    /** 按学校、区域及本地日期顺序锁定完整索引区间。 */
+    List<OnsiteSlotEntity> lockDay(@Param("school") String school, @Param("area") String area,
+                                   @Param("dayStart") LocalDateTime dayStart, @Param("dayEnd") LocalDateTime dayEnd);
+
     /**
      * 读取管理员时段目录，列表与统计复用相同条件。
      *
@@ -44,7 +48,7 @@ public interface OnsiteSlotMapper extends BaseMapper<OnsiteSlotEntity> {
      * @param offset 已校验的非负分页偏移
      * @return 按稳定顺序返回的有界结果
      */
-    List<OnsiteSlotEntity> listBookable(@Param("area") String area, @Param("now") LocalDateTime now, @Param("limit") int limit, @Param("offset") long offset);
+    List<OnsiteSlotEntity> listBookable(@Param("school") String school, @Param("area") String area, @Param("now") LocalDateTime now, @Param("limit") int limit, @Param("offset") long offset);
 
     /**
      * 读取已授权工单在当前窗口可预约的时段的总数。
@@ -53,5 +57,5 @@ public interface OnsiteSlotMapper extends BaseMapper<OnsiteSlotEntity> {
      * @param now  数据库UTC决策时刻
      * @return 符合相同范围的总数
      */
-    long countBookable(@Param("area") String area, @Param("now") LocalDateTime now);
+    long countBookable(@Param("school") String school, @Param("area") String area, @Param("now") LocalDateTime now);
 }

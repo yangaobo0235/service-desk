@@ -28,7 +28,7 @@ public class ProductModelCreateForm implements Serializable {
      */
     @Schema(description = "电脑或打印机。")
     @NotBlank
-    @Pattern(regexp = "COMPUTER|PRINTER")
+    @Pattern(regexp = "COMPUTER|DISPLAY|AV_CONTROLLER|AUDIO|PERIPHERAL|NETWORK_DEVICE")
     private String category;
 
     /**

@@ -24,6 +24,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class BusinessTransaction {
     private final PlatformTransactionManager transactionManager;
 
+    /** 时段发布依赖范围锁，锁竞争后在全新事务重新读取日期和版本。 */
+    public <T> T executeRangeLocked(Supplier<T> action) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        transaction.setTimeout(5);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return transaction.execute(status -> action.get());
+            } catch (org.springframework.dao.PessimisticLockingFailureException conflict) {
+                if (attempt == 3) throw new BusinessException(CommonErrorCode.CONFLICT);
+            }
+        }
+    }
+
     /**
      * 执行完整短事务；并发唯一冲突后在新事务核对原回执，不盲目重做。
      */

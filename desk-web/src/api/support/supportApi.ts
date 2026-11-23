@@ -1,5 +1,5 @@
 import { request, query } from '../http'
-import { page } from '../validation'
+import { page, record, identifier, text } from '../validation'
 import { device, entitledService, productModel } from './types'
 /** 支持范围按后端当前有效资格返回，设备是可选资产。 @author yangaobo */
 export const listServices = (
@@ -24,3 +24,18 @@ export const listDevices = (
   )
 export const listModels = (signal?: AbortSignal) =>
   request('tickets/product-models?pageSize=100', page(productModel), { signal })
+
+/** 读取当前学校的教学场所。 */
+export const listRooms = (pageNum = 1, signal?: AbortSignal) =>
+  request(
+    'tickets/teaching-spaces' + query({ pageNum, pageSize: 100 }),
+    page((v) => {
+      const r = record(v)
+      return {
+        id: identifier(r.id),
+        label: text(r.buildingName) + ' ' + text(r.roomLabel),
+        area: text(r.serviceAreaCode),
+      }
+    }),
+    { signal },
+  )

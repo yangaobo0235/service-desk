@@ -13,7 +13,7 @@ import com.yangaobo.servicedesk.ticket.mapper.DeviceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ProductModelMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
-import com.yangaobo.servicedesk.ticket.service.IServiceEntitlementService;
+import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import com.yangaobo.servicedesk.ticket.service.ISupportAccessService;
 import com.yangaobo.servicedesk.ticket.service.SupportAuthorization;
 
@@ -33,8 +33,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
 public class SupportAccessServiceImpl implements ISupportAccessService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper spaces;
     private final IdentityVerificationClient identities;
-    private final IServiceEntitlementService entitlements;
+    private final IServiceItemService serviceItems;
     private final BusinessTransaction transactions;
     private final TicketMapper tickets;
     private final DeviceMapper devices;
@@ -57,6 +59,9 @@ public class SupportAccessServiceImpl implements ISupportAccessService {
             result.setCustomerId(ticket.getCustomerId());
             result.setServiceItemId(ticket.getServiceItemId());
             result.setDeviceId(ticket.getDeviceId());
+            result.setRoomId(ticket.getRoomId());
+            result.setTeachingImpact(ticket.getTeachingImpact());
+            result.setRetestOutcome(ticket.getRetestOutcome());
             result.setProductModelId(
                     ticket.getDeviceSnapshot() == null
                             ? null
@@ -89,11 +94,12 @@ public class SupportAccessServiceImpl implements ISupportAccessService {
         return transactions.execute(
                 () -> {
                     var admission =
-                            entitlements.admit(actor.getOrganizationId(), form.getServiceItemId());
+                            serviceItems.admit(form.getServiceItemId());
                     SupportContextDTO result = new SupportContextDTO();
                     result.setCustomerId(actor.getOrganizationId());
                     result.setServiceItemId(form.getServiceItemId());
                     result.setEnvironment(form.getEnvironment());
+                    result.setRoomId(form.getRoomId());
                     result.setSupportScope(form.getServiceItemId() == null
                             ? "待分类，仅允许澄清与人工分流" : admission.getItem().getSupportScope());
                     if (form.getDeviceId() != null) {
@@ -103,8 +109,19 @@ public class SupportAccessServiceImpl implements ISupportAccessService {
                                 || !device.getCustomerId().equals(actor.getOrganizationId())
                                 || !"ACTIVE".equals(device.getStatus()))
                             throw new BusinessException(CommonErrorCode.FORBIDDEN);
+                        if (result.getRoomId() != null && !result.getRoomId().equals(device.getRoomId()))
+                            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+                        result.setRoomId(device.getRoomId());
                         result.setDeviceId(device.getId());
                         result.setProductModelId(device.getProductModelId());
+                    }
+                    if (result.getRoomId() != null) {
+                        var room = spaces.lock(actor.getOrganizationId(), result.getRoomId());
+                        if (room == null || !"ACTIVE".equals(room.getStatus()))
+                            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+                        var item = admission.getItem();
+                        if (item != null && !"BOTH".equals(item.getRoomScope()) && !room.getRoomKind().equals(item.getRoomScope()))
+                            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
                     }
                     return result;
                 },
@@ -115,7 +132,7 @@ public class SupportAccessServiceImpl implements ISupportAccessService {
      * {@inheritDoc}
      */
     @Override
-    public List<CatalogEntryDTO> catalog(CatalogQueryForm form, boolean modelQuery) {
+    public List<CatalogEntryDTO> catalog(CatalogQueryForm form, String resource) {
         var actor = identities.verifySession(form);
         SupportAuthorization.role(actor, "KNOWLEDGE_ADMIN");
         if (form.getIds() == null || form.getIds().isEmpty() || form.getIds().size() > 50)
@@ -127,7 +144,14 @@ public class SupportAccessServiceImpl implements ISupportAccessService {
                             identifier(id);
                             CatalogEntryDTO result = new CatalogEntryDTO();
                             result.setId(id);
-                            if (modelQuery) {
+                            if ("ROOM".equals(resource)) {
+                                var room = spaces.selectById(id);
+                                result.setAvailable(room != null && "ACTIVE".equals(room.getStatus()));
+                                if (room != null) {
+                                    result.setCategory(room.getRoomKind());
+                                    result.setSchoolId(room.getSchoolId());
+                                }
+                            } else if ("MODEL".equals(resource)) {
                                 var model = models.selectById(id);
                                 result.setAvailable(
                                         model != null && "ACTIVE".equals(model.getStatus()));

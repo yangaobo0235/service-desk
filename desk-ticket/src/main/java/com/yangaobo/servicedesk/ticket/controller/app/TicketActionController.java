@@ -4,6 +4,8 @@ import com.yangaobo.servicedesk.common.base.BasePageForm;
 import com.yangaobo.servicedesk.common.base.PageVO;
 import com.yangaobo.servicedesk.common.base.Result;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketActionForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TeachingImpactForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketRetestForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketAssignmentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketCommentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketContentForm;
@@ -235,5 +237,17 @@ public class TicketActionController {
     public Result<PageVO<TicketEventVO>> events(@PathVariable String id, @Valid BasePageForm form) {
         PageVO<TicketEventVO> data = ticketService.events(currentActor.requireIdentity(), id, form);
         return Result.success(data);
+    }
+    /** 登记课堂影响与临时措施。 */
+    @Operation(summary = "登记课堂影响与临时措施")
+    @PostMapping("/teaching-impact")
+    public Result<TicketActionReceiptVO> updateImpact(@PathVariable String id, @Valid @RequestBody TeachingImpactForm form) {
+        return Result.success(ticketService.updateImpact(currentActor.requireIdentity(), id, form));
+    }
+    /** 登记原故障目标复测。 */
+    @Operation(summary = "登记原故障目标复测")
+    @PostMapping("/retests")
+    public Result<TicketActionReceiptVO> recordRetest(@PathVariable String id, @Valid @RequestBody TicketRetestForm form) {
+        return Result.success(ticketService.recordRetest(currentActor.requireIdentity(), id, form));
     }
 }

@@ -57,6 +57,7 @@ class TaskReads:
             conversation_id=task.conversation_id,
             service_item_id=task.service_item_id,
             device_id=task.device_id,
+            room_id=task.room_id,
             goal=task.goal,
             status=task.status,
             task_state_version=str(task.task_state_version),

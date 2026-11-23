@@ -9,7 +9,12 @@ import {
   ElSelect,
 } from 'element-plus'
 import { act, actionReceipt } from '../../api/ticket/ticketApi'
-import type { Ticket, TicketAction } from '../../api/ticket/types'
+import {
+  impactLabels,
+  type TeachingImpact,
+  type Ticket,
+  type TicketAction,
+} from '../../api/ticket/types'
 import { blankContext, type EntitledService } from '../../api/support/types'
 import { listServices } from '../../api/support/supportApi'
 import { newRequestId, ApiError } from '../../api/http'
@@ -40,6 +45,13 @@ const context = ref(blankContext()),
   serviceItemId = ref<string | null>(null),
   serviceAreaCode = ref<string | null>(null),
   serviceLocation = ref<string | null>(null)
+const teachingImpact = ref<TeachingImpact>('UNKNOWN')
+const workaround = ref('')
+const outcome = ref<'PASS' | 'FAIL' | 'INCONCLUSIVE'>('INCONCLUSIVE')
+const functionKey = ref(''),
+  trigger = ref(''),
+  expected = ref(''),
+  station = ref('')
 const selected = ref<TicketAction['name']>('comments'),
   pending = ref<TicketAction | null>(null)
 const actionOpen = ref(false)
@@ -93,6 +105,18 @@ const actions = computed(() => {
       { name: 'end-wait', label: '结束等待' },
       { name: 'follow-up', label: '跟进并续期' },
     )
+  if (
+    (handler.value || customer.value) &&
+    [
+      'SUBMITTED',
+      'PROCESSING',
+      'WAITING_CUSTOMER',
+      'WAITING_EXTERNAL',
+    ].includes(t.status)
+  )
+    result.push({ name: 'teaching-impact', label: '更新课堂影响' })
+  if (handler.value && t.status === 'PROCESSING' && t.targetDigest)
+    result.push({ name: 'retests', label: '登记原功能复测' })
   if (customer.value && t.status === 'WAITING_CUSTOMER')
     result.push({ name: 'supplements', label: '补充信息' })
   if (customer.value && t.status === 'RESOLVED')
@@ -146,6 +170,13 @@ function chooseAction(name: TicketAction['name']) {
     reason.value = ''
     followUpAt.value = ''
   }
+  teachingImpact.value = ticket.value.teachingImpact
+  workaround.value = ticket.value.workaround ?? ''
+  outcome.value = 'INCONCLUSIVE'
+  functionKey.value = ticket.value.faultTarget?.functionKey ?? ''
+  trigger.value = ticket.value.faultTarget?.trigger ?? ''
+  expected.value = ticket.value.faultTarget?.expected ?? ''
+  station.value = ticket.value.faultTarget?.stationCode ?? ''
   selected.value = name
   actionOpen.value = true
   if (name === 'context' && !servicesLoaded.value) loadServiceChoices()
@@ -200,6 +231,34 @@ function buildAction(): TicketAction {
   if (needsReason.value && !reason.value.trim())
     throw new Error('请填写变更原因')
   switch (name) {
+    case 'teaching-impact':
+      if (
+        teachingImpact.value === 'TEMPORARILY_RESTORED' &&
+        !workaround.value.trim()
+      )
+        throw new Error('请填写临时措施')
+      return {
+        name,
+        form: {
+          ...base,
+          teachingImpact: teachingImpact.value,
+          workaround: workaround.value.trim() || null,
+        },
+      }
+    case 'retests':
+      if (!ticket.value.targetDigest || !content.value.trim())
+        throw new Error('请核对复测对象并填写实际观测')
+      return {
+        name,
+        form: {
+          ...base,
+          targetDigest: ticket.value.targetDigest,
+          repairRound: ticket.value.repairRound,
+          diagnosisContextVersion: ticket.value.diagnosisContextVersion,
+          observed: content.value,
+          outcome: outcome.value,
+        },
+      }
     case 'accept':
     case 'confirm':
       return { name, form: base }
@@ -271,6 +330,19 @@ function buildAction(): TicketAction {
           ...base,
           serviceItemId: serviceItemId.value,
           supportContext: { ...context.value },
+          ...(handler.value &&
+          ticket.value.status === 'PROCESSING' &&
+          functionKey.value
+            ? {
+                faultTarget: {
+                  location: serviceLocation.value ?? '',
+                  stationCode: station.value || null,
+                  functionKey: functionKey.value,
+                  trigger: trigger.value,
+                  expected: expected.value,
+                },
+              }
+            : {}),
           serviceAreaCode: serviceAreaCode.value,
           serviceLocation: serviceLocation.value,
           reason: reason.value,
@@ -366,7 +438,7 @@ function reload() {
           >技术人员账号标识<ElInput
             v-model="assignee"
             maxlength="32"
-            placeholder="填写已开通本客户范围的技术人员标识"
+            placeholder="填写已开通本学校范围的技术人员标识"
             :disabled="!!pending" /></label
         ><label v-if="selected === 'priority'"
           >优先级<ElSelect v-model="priority" :disabled="!!pending"
@@ -402,7 +474,67 @@ function reload() {
             >现场地点<ElInput
               v-model="serviceLocation"
               :disabled="!!pending" /></label></template
-        ><label v-if="needsReason"
+        ><template
+          v-if="
+            selected === 'context' && handler && ticket.status === 'PROCESSING'
+          "
+        >
+          <label
+            >原故障功能<ElInput v-model="functionKey" maxlength="80"
+          /></label>
+          <label
+            >原机位（可选）<ElInput v-model="station" maxlength="64"
+          /></label>
+          <label
+            >如何重现原故障<ElInput
+              v-model="trigger"
+              maxlength="500"
+              :required="!!functionKey"
+          /></label>
+          <label
+            >预期表现<ElInput
+              v-model="expected"
+              maxlength="500"
+              :required="!!functionKey"
+          /></label>
+        </template>
+        <template v-if="selected === 'retests'">
+          <p>
+            {{ ticket.faultTarget?.location }} ·
+            {{ ticket.faultTarget?.functionKey }} ·
+            {{ ticket.faultTarget?.trigger }}。预期达到{{
+              ticket.faultTarget?.expected
+            }}。
+          </p>
+          <label
+            >实际观测<ElInput v-model="content" maxlength="1000" required
+          /></label>
+          <label
+            >复测结果<ElSelect v-model="outcome"
+              ><ElOption value="PASS" label="原功能通过" /><ElOption
+                value="FAIL"
+                label="未通过" /><ElOption
+                value="INCONCLUSIVE"
+                label="暂时无法判定" /></ElSelect
+          ></label>
+        </template>
+        <template v-if="selected === 'teaching-impact'">
+          <label
+            >课堂影响<ElSelect v-model="teachingImpact"
+              ><ElOption
+                v-for="(label, key) in impactLabels"
+                :key="key"
+                :value="key"
+                :label="label" /></ElSelect
+          ></label>
+          <label
+            >临时措施<ElInput
+              v-model="workaround"
+              maxlength="500"
+              :required="teachingImpact === 'TEMPORARILY_RESTORED'"
+          /></label>
+        </template>
+        <label v-if="needsReason"
           >原因<ElInput
             v-model="reason"
             maxlength="500"
@@ -426,13 +558,16 @@ function reload() {
             :disabled="!!pending" /></label
         ><label v-if="selected === 'comments'"
           >可见范围<ElSelect v-model="visibility" :disabled="!!pending"
-            ><ElOption value="PUBLIC" label="公开给客户" /><ElOption
+            ><ElOption value="PUBLIC" label="公开给报障人" /><ElOption
               value="INTERNAL"
               label="仅服务团队" /></ElSelect></label
         ><template v-if="selected === 'resolve'"
           ><label
             >处理结果<ElSelect v-model="resolution" :disabled="!!pending"
-              ><ElOption value="RESTORED" label="恢复" /><ElOption
+              ><ElOption
+                value="RESTORED"
+                label="原功能已恢复"
+                :disabled="ticket.retestOutcome !== 'PASS'" /><ElOption
                 value="GUIDANCE"
                 label="指导" /><ElOption
                 value="REFERRED"

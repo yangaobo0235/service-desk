@@ -243,6 +243,8 @@ class TicketSnapshot(WireModel):
 
     title: str = Field(max_length=100)
     symptom: str = Field(max_length=5000)
+    teaching_impact: str | None = None
+    retest_outcome: str | None = None
     attempted_actions: str | None = Field(default=None, max_length=5000)
     ticket_row_version: int = Field(ge=0)
     ticket_event_sequence: int = Field(ge=0)
@@ -255,6 +257,7 @@ class RunContext(WireModel):
     mode: Literal["CONSULT", "CUSTOMER_SELF_SERVICE", "TECHNICIAN_ASSIST"]
     customer_id: Identifier | None
     service_item_id: Identifier | None
+    room_id: Identifier | None = None
     device_id: Identifier | None
     product_model_id: Identifier | None
     ticket_id: Identifier | None
@@ -278,6 +281,7 @@ class RunContext(WireModel):
                 self.ticket_id,
                 self.service_item_id,
                 self.device_id,
+                self.room_id,
                 self.product_model_id,
                 self.support_context,
                 self.ticket_snapshot,

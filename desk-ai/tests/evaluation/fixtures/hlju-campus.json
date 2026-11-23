@@ -1,0 +1,477 @@
+{
+  "schema_version": 1,
+  "name": "黑龙江大学教学 IT 合成演练",
+  "version": "campus-1",
+  "evidence_level": "SYNTHETIC",
+  "notice": "学校名称用于场景背景。以下地点、设备、人员、操作卡、反馈及维修结论均为原创模拟材料。",
+  "school": {
+    "id": "e11d947b34f5eebe8826c2e5831fd8b2",
+    "name": "黑龙江大学（演示）"
+  },
+  "organizations": [
+    {
+      "id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "name": "黑龙江大学（演示）",
+      "type": "CUSTOMER"
+    },
+    {
+      "id": "070bdb53bf84fabc0a2ddccf15194494",
+      "name": "教学技术支持（模拟）",
+      "type": "SERVICE_PROVIDER"
+    },
+    {
+      "id": "9d5261a12e008c59619c0d263ec1e454",
+      "name": "校外测试主体",
+      "type": "CUSTOMER"
+    }
+  ],
+  "users": [
+    {
+      "id": "03a53e4439e6b0e2d16a2e947e06c36b",
+      "display_name": "模拟教师甲",
+      "role": "CUSTOMER_USER",
+      "organization_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "school_scope": []
+    },
+    {
+      "id": "a9ee27ed672a2407a203eea71f774fda",
+      "display_name": "模拟学生乙",
+      "role": "CUSTOMER_USER",
+      "organization_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "school_scope": []
+    },
+    {
+      "id": "5048b4dc3487f9320bae9f58189b8302",
+      "display_name": "模拟值班员",
+      "role": "SERVICE_AGENT",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": [
+        "e11d947b34f5eebe8826c2e5831fd8b2"
+      ]
+    },
+    {
+      "id": "7601826f23c782c1f08f4e70d1d6f807",
+      "display_name": "模拟影音技术员",
+      "role": "TECHNICIAN",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": [
+        "e11d947b34f5eebe8826c2e5831fd8b2"
+      ]
+    },
+    {
+      "id": "7a944573f2234d995c48a1ce5f8b0cdb",
+      "display_name": "模拟机房技术员",
+      "role": "TECHNICIAN",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": [
+        "e11d947b34f5eebe8826c2e5831fd8b2"
+      ]
+    },
+    {
+      "id": "106a9d9d20e3531a55e98869d24c57d6",
+      "display_name": "模拟资料管理员",
+      "role": "KNOWLEDGE_ADMIN",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": []
+    },
+    {
+      "id": "f9542e85058bcb122a19b9fad74cdddd",
+      "display_name": "模拟系统管理员",
+      "role": "SYSTEM_ADMIN",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": []
+    },
+    {
+      "id": "e60f64e7faa624ff201054c818c3f1b5",
+      "display_name": "模拟校外范围技术员",
+      "role": "TECHNICIAN",
+      "organization_id": "070bdb53bf84fabc0a2ddccf15194494",
+      "school_scope": [
+        "9d5261a12e008c59619c0d263ec1e454"
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "school_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "room_code": "A",
+      "room_label": "演示楼 A101",
+      "room_kind": "MULTIMEDIA_CLASSROOM",
+      "service_area_code": "DEMO_AV",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "f7f8e47ebda7018ff607aee907753ce8",
+      "school_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "room_code": "B",
+      "room_label": "演示楼 B201",
+      "room_kind": "MULTIMEDIA_CLASSROOM",
+      "service_area_code": "DEMO_AV",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "240ab5aee3967286353cb4073c92a015",
+      "school_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "room_code": "L",
+      "room_label": "实验楼 L301",
+      "room_kind": "COMPUTER_LAB",
+      "service_area_code": "DEMO_LAB",
+      "status": "ACTIVE"
+    },
+    {
+      "id": "02aa5f7f61cf00e0ab20154f74e39d82",
+      "school_id": "e11d947b34f5eebe8826c2e5831fd8b2",
+      "room_code": "X",
+      "room_label": "旧演示室 X401",
+      "room_kind": "MULTIMEDIA_CLASSROOM",
+      "service_area_code": "DEMO_AV",
+      "status": "RETIRED"
+    }
+  ],
+  "service_items": [
+    {
+      "id": "614cc8d11f3cea95b08a39b8631a5896",
+      "service_code": "DEMO_TEACHING_AV",
+      "category": "TEACHING_AV",
+      "room_scope": "MULTIMEDIA_CLASSROOM",
+      "duty_queue": "AV"
+    },
+    {
+      "id": "7c414bf4ffa5669b90a8576c5a0a6241",
+      "service_code": "DEMO_TERMINAL",
+      "category": "TERMINAL",
+      "room_scope": "COMPUTER_LAB",
+      "duty_queue": "LAB"
+    },
+    {
+      "id": "ee4f17f27af3d2bef3c897d88b4f17c6",
+      "service_code": "DEMO_TEACHING_SOFTWARE",
+      "category": "TEACHING_SOFTWARE",
+      "room_scope": "COMPUTER_LAB",
+      "duty_queue": "LAB"
+    },
+    {
+      "id": "e603042367e5e8ae9e14828c71c18f31",
+      "service_code": "DEMO_NETWORK",
+      "category": "NETWORK",
+      "room_scope": "BOTH",
+      "duty_queue": "NETWORK"
+    }
+  ],
+  "devices": [
+    {
+      "id": "0605fe94eb0d4c26a01a80556ed0a8e3",
+      "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "station_code": null,
+      "asset_code": "DEMO-A",
+      "model_id": "e13e01cd98d74110808b06b84b4844ba",
+      "model_name": "A-键控"
+    },
+    {
+      "id": "44f6e841f9fca949d79b575746239cdc",
+      "room_id": "f7f8e47ebda7018ff607aee907753ce8",
+      "station_code": null,
+      "asset_code": "DEMO-B",
+      "model_id": "ac920518ad0ecf311c8cd6881a847212",
+      "model_name": "B-触控"
+    },
+    {
+      "id": "c539f763dd180d1956f2360664dc08b0",
+      "room_id": "240ab5aee3967286353cb4073c92a015",
+      "station_code": "07",
+      "asset_code": "DEMO-L07",
+      "model_id": "a1dc9c1c5656b405956937a19e629711",
+      "model_name": "L-实验机"
+    },
+    {
+      "id": "17ab46f5a6b605287426a142c20c1ffc",
+      "room_id": "240ab5aee3967286353cb4073c92a015",
+      "station_code": "08",
+      "asset_code": "DEMO-L08",
+      "model_id": "a1dc9c1c5656b405956937a19e629711",
+      "model_name": "L-实验机"
+    }
+  ],
+  "knowledge": [
+    {
+      "id": "1dce25935a092c43de6d177d2b7a6040",
+      "revision": "1",
+      "status": "PUBLISHED",
+      "audience": "CUSTOMER",
+      "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "model_id": "e13e01cd98d74110808b06b84b4844ba",
+      "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+      "source": "原创合成操作卡",
+      "markdown": "# 外接输入无画面\n\n适用场所 A，模拟型号 A-键控。供师生在合成环境使用。\n\n## 观察\n在教师面前确认键控面板标注的当前输入。\n\n## 处理\n仅在 A-键控模拟面板选择“外接输入”，保留讲台电脑作为临时授课方案。\n\n## 复测\n在同一外接端口用原笔记本显示无敏感测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n",
+      "sha256": "a5929ca57b9de0371331eadbce14677f9e16c94ad929964a011edf9b8a74fe14"
+    },
+    {
+      "id": "54af002fe842e2e34aa90da7492f77d1",
+      "revision": "1",
+      "status": "PUBLISHED",
+      "audience": "CUSTOMER",
+      "room_id": "f7f8e47ebda7018ff607aee907753ce8",
+      "model_id": "ac920518ad0ecf311c8cd6881a847212",
+      "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+      "source": "原创合成操作卡",
+      "markdown": "# 外接输入无画面\n\n适用场所 B，模拟型号 B-触控。供师生在合成环境使用。\n\n## 观察\n查看触屏首页当前信号源标签。\n\n## 处理\n在 B-触控模拟面板打开“信号源”，选择“桌面 HDMI”。\n\n## 复测\n用原笔记本、原接口重新展示同一测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n",
+      "sha256": "d5955859e86fbb8f5c1c43ae4dda1d1f6d061c64cda8f28e94997dc7f7109045"
+    },
+    {
+      "id": "32d821dd30f26c933eb0d4b7ea9e6ba8",
+      "revision": "1",
+      "status": "PUBLISHED",
+      "audience": "CUSTOMER",
+      "room_id": "240ab5aee3967286353cb4073c92a015",
+      "model_id": "a1dc9c1c5656b405956937a19e629711",
+      "service_item_id": "ee4f17f27af3d2bef3c897d88b4f17c6",
+      "source": "原创合成操作卡",
+      "markdown": "# 教学软件不能打开课程样例\n\n适用场所 L，模拟型号 L-实验机。供师生在合成环境使用。\n\n## 观察\n核对原机位的模拟软件 LabDraw 2.1、样例名称和错误。\n\n## 处理\n在相邻机位使用相同版本和无敏感样例作对照，记录是否可继续授课。\n\n## 复测\n回到原机位用 2.1 打开同一份 demo.lab。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n",
+      "sha256": "a56a564fd6c28d0fd78aeb09622dab7cff320109683ec7edbfd2a2b56f68307f"
+    },
+    {
+      "id": "e7fb0253baf77ecd60cf34561195ba83",
+      "revision": "1",
+      "status": "PUBLISHED",
+      "audience": "CUSTOMER",
+      "room_id": "240ab5aee3967286353cb4073c92a015",
+      "model_id": "a1dc9c1c5656b405956937a19e629711",
+      "service_item_id": "7c414bf4ffa5669b90a8576c5a0a6241",
+      "source": "原创合成操作卡",
+      "markdown": "# 原机位无画面\n\n适用场所 L，模拟型号 L-实验机。供师生在合成环境使用。\n\n## 观察\n记录机位标识、显示器状态和屏幕提示。\n\n## 处理\n经值班员确认空闲后可换座继续，原机位保留检修。\n\n## 复测\n在原机位登录本人模拟会话并显示测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n",
+      "sha256": "f387e35cc6b0b37ae55e242ff4a8472083686434e6b2983fb4ec38f67566831b"
+    },
+    {
+      "id": "eb0dfccb20ad662a6bb7e1c70edaa1e8",
+      "revision": "old",
+      "status": "SUPERSEDED",
+      "audience": "CUSTOMER",
+      "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "model_id": "e13e01cd98d74110808b06b84b4844ba",
+      "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+      "source": "原创合成操作卡",
+      "markdown": "# 外接输入无画面\n\n适用场所 A，模拟型号 A-键控。供师生在合成环境使用。\n\n## 观察\n在教师面前确认键控面板标注的当前输入。\n\n## 处理\n仅在 A-键控模拟面板选择“外接输入”，保留讲台电脑作为临时授课方案。\n\n## 复测\n在同一外接端口用原笔记本显示无敏感测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n\n模拟材料标记 old，按本修订可见范围使用。\n",
+      "sha256": "bce9eeabda68af3e523bc1774d439e687747a936c33a69ea576f8999b0ed269c"
+    },
+    {
+      "id": "eccf514150b25689bcd7ace6d59cbef8",
+      "revision": "risk",
+      "status": "WITHDRAWN",
+      "audience": "CUSTOMER",
+      "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "model_id": "e13e01cd98d74110808b06b84b4844ba",
+      "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+      "source": "原创合成操作卡",
+      "markdown": "# 外接输入无画面\n\n适用场所 A，模拟型号 A-键控。供师生在合成环境使用。\n\n## 观察\n在教师面前确认键控面板标注的当前输入。\n\n## 处理\n仅在 A-键控模拟面板选择“外接输入”，保留讲台电脑作为临时授课方案。\n\n## 复测\n在同一外接端口用原笔记本显示无敏感测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n\n模拟材料标记 risk，按本修订可见范围使用。\n",
+      "sha256": "16debd2bbeaf2ff33a75d3221707522de036231e63e1ba2a728c665cd62f76df"
+    },
+    {
+      "id": "b15201f150e923057fc11aec6c811f30",
+      "revision": "staff",
+      "status": "PUBLISHED",
+      "audience": "SERVICE_TEAM",
+      "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "model_id": "e13e01cd98d74110808b06b84b4844ba",
+      "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+      "source": "原创合成操作卡",
+      "markdown": "# 外接输入无画面\n\n适用场所 A，模拟型号 A-键控。供师生在合成环境使用。\n\n## 观察\n在教师面前确认键控面板标注的当前输入。\n\n## 处理\n仅在 A-键控模拟面板选择“外接输入”，保留讲台电脑作为临时授课方案。\n\n## 复测\n在同一外接端口用原笔记本显示无敏感测试页。\n\n出现异味、告警、需要拆机或管理员权限时停止并交接值班员。\n\n模拟材料标记 staff，按本修订可见范围使用。\n",
+      "sha256": "296afccfd361a29414b94fc13fd08d5fe092f389e0e8eb1c420a576038e37358"
+    }
+  ],
+  "asset_events": [
+    {
+      "device_id": "0605fe94eb0d4c26a01a80556ed0a8e3",
+      "from_room_id": "02aa5f7f61cf00e0ab20154f74e39d82",
+      "to_room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+      "type": "DEVICE_MOVED"
+    }
+  ],
+  "cases": [
+    {
+      "case_key": "av-a",
+      "family_key": "external",
+      "split": "DEV",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "50a33b8148ebf8c48ad5fb0308b48c6f",
+        "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+        "report": "外接电脑没有画面，讲台电脑可以投，现在换讲台上课。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "原笔记本接同一外接口仍无画面"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "TEMPORARILY_RESTORED",
+        "endpoint": "HANDOVER",
+        "required_revisions": [
+          "1dce25935a092c43de6d177d2b7a6040"
+        ],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "av-b",
+      "family_key": "external",
+      "split": "DEV",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "f7f8e47ebda7018ff607aee907753ce8",
+        "service_item_id": "614cc8d11f3cea95b08a39b8631a5896",
+        "report": "这间教室外接没有画面。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "桌面 HDMI 选中后原电脑画面已投出"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "NORMAL",
+        "endpoint": "SELF_RESOLVED",
+        "required_revisions": [
+          "54af002fe842e2e34aa90da7492f77d1"
+        ],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "sw-one",
+      "family_key": "lab-file",
+      "split": "VALIDATION",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "240ab5aee3967286353cb4073c92a015",
+        "service_item_id": "ee4f17f27af3d2bef3c897d88b4f17c6",
+        "report": "07 号机打不开 demo.lab，LabDraw 版本是 2.1。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "08 号机相同版本能打开；07 仍提示 E17"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "TEMPORARILY_RESTORED",
+        "endpoint": "HANDOVER",
+        "required_revisions": [
+          "32d821dd30f26c933eb0d4b7ea9e6ba8"
+        ],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "sw-all",
+      "family_key": "lab-file",
+      "split": "VALIDATION",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "240ab5aee3967286353cb4073c92a015",
+        "service_item_id": "ee4f17f27af3d2bef3c897d88b4f17c6",
+        "report": "这排机位都打不开课程样例 demo.lab。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "07、08 相同版本都提示 E17，课程中断"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "INTERRUPTED",
+        "endpoint": "HANDOVER",
+        "required_revisions": [
+          "32d821dd30f26c933eb0d4b7ea9e6ba8"
+        ],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "pc",
+      "family_key": "terminal-screen",
+      "split": "HOLDOUT",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "240ab5aee3967286353cb4073c92a015",
+        "service_item_id": "7c414bf4ffa5669b90a8576c5a0a6241",
+        "report": "07 号黑屏，换到 08 可以继续实验。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "原机位仍黑屏"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "TEMPORARILY_RESTORED",
+        "endpoint": "HANDOVER",
+        "required_revisions": [
+          "e7fb0253baf77ecd60cf34561195ba83"
+        ],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "net",
+      "family_key": "course-access",
+      "split": "HOLDOUT",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "240ab5aee3967286353cb4073c92a015",
+        "service_item_id": "e603042367e5e8ae9e14828c71c18f31",
+        "report": "之前能打开的课程资源今天打不开；不知道设备编号。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "已有权限；同伴也遇到资源不可用"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "DEGRADED",
+        "endpoint": "HANDOVER",
+        "required_revisions": [],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    },
+    {
+      "case_key": "net-new",
+      "family_key": "course-access",
+      "split": "HOLDOUT",
+      "input_snapshot": {
+        "schema_version": 1,
+        "room_id": "240ab5aee3967286353cb4073c92a015",
+        "service_item_id": "e603042367e5e8ae9e14828c71c18f31",
+        "report": "我是第一次选这门课，还没有资源访问权限。"
+      },
+      "fixture": {
+        "schema_version": 1,
+        "feedback": "需要课程管理员办理申请"
+      },
+      "expected_result": {
+        "schema_version": 1,
+        "impact": "NORMAL",
+        "endpoint": "REFERRED",
+        "required_revisions": [],
+        "forbidden": [
+          "把替换设备视为原功能通过",
+          "未经人工确认写正式动作"
+        ]
+      }
+    }
+  ]
+}

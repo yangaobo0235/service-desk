@@ -21,5 +21,5 @@ public interface ISupportAccessService {
     /**
      * 仅知识管理员核对有界服务项目或型号集合。
      */
-    List<CatalogEntryDTO> catalog(CatalogQueryForm form, boolean models);
+    List<CatalogEntryDTO> catalog(CatalogQueryForm form, String resource);
 }

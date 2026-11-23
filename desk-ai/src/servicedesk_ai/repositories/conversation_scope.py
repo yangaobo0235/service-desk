@@ -27,7 +27,7 @@ async def scope(db: AsyncConnection, identifier: str, *, lock: bool = False) -> 
             await db.execute(
                 text(
                     """
-        SELECT id,owner_id,customer_id,mode,ticket_id FROM ai_conversation
+        SELECT id,owner_id,school_id AS customer_id,mode,ticket_id FROM ai_conversation
         WHERE id=:id AND deleted_at IS NULL
     """
                     + (" FOR UPDATE" if lock else "")

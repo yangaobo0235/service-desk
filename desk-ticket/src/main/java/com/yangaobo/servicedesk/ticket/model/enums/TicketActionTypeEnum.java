@@ -12,6 +12,10 @@ public enum TicketActionTypeEnum implements BaseEnum<String> {
      * 建单。
      */
     CREATE_TICKET("CREATED", "建单"),
+    /** 课堂影响。 */
+    UPDATE_IMPACT("IMPACT_UPDATED", "更新课堂影响"),
+    /** 原目标复测。 */
+    RECORD_RETEST("RETEST_RECORDED", "登记复测"),
     /**
      * 接单。
      */

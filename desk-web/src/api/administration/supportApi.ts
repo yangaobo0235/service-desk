@@ -1,11 +1,11 @@
 import { request } from '../http'
-import { identifier, page, record, text } from '../validation'
+import { identifier, page, record, text, decimal, choices } from '../validation'
 import {
-  entitlement,
   serviceItem,
   productModel,
   device,
   type Category,
+  type ServiceItem,
 } from '../support/types'
 
 export interface ServiceCreateForm {
@@ -14,6 +14,8 @@ export interface ServiceCreateForm {
   category: Category
   serviceName: string
   supportScope: string
+  roomScope: ServiceItem['roomScope']
+  dutyQueue: ServiceItem['dutyQueue']
   onsiteSupported: boolean
   reason: string
 }
@@ -23,6 +25,8 @@ export interface ServiceUpdateForm {
   clientActionId: string
   serviceName: string
   supportScope: string
+  roomScope: ServiceItem['roomScope']
+  dutyQueue: ServiceItem['dutyQueue']
   onsiteSupported: boolean
   reason: string
 }
@@ -32,29 +36,25 @@ export interface StatusForm {
   clientActionId: string
   reason: string
 }
-export interface GrantForm {
-  clientActionId: string
-  customerId: string
-  serviceItemId: string
-  startsOn: string
-  endsOn: string
-  reason: string
-}
-export interface EntitlementUpdateForm {
-  id: string
-  rowVersion: string
-  clientActionId: string
-  startsOn: string
-  endsOn: string
-  reason: string
-}
+export const modelCategories = {
+  COMPUTER: '终端',
+  DISPLAY: '显示设备',
+  AV_CONTROLLER: '影音中控',
+  AUDIO: '音频设备',
+  PERIPHERAL: '外设',
+  NETWORK_DEVICE: '网络设备',
+} as const
 export interface ModelForm {
-  category: 'COMPUTER' | 'PRINTER'
+  category: keyof typeof modelCategories
   brand: string
   modelName: string
   supportedSystems: string | null
 }
 export interface DeviceForm {
+  roomId: string
+  stationCode: string | null
+  clientActionId: string
+  reason: string
   customerId: string
   productModelId: string
   assetCode: string
@@ -90,29 +90,8 @@ export const updateItem = (body: ServiceUpdateForm, csrf: string) =>
   request('admin/service-item/update', serviceItem, { body, csrf })
 export const disableItem = (body: StatusForm, csrf: string) =>
   request('admin/service-item/disable', serviceItem, { body, csrf })
-export const listEntitlements = (
-  customerId: string | null,
-  pageNum: number,
-  csrf: string,
-  signal?: AbortSignal,
-) =>
-  request('admin/service-entitlement/list', page(entitlement), {
-    body: { customerId, pageNum },
-    csrf,
-    signal,
-  })
-export const grant = (body: GrantForm, csrf: string) =>
-  request('admin/service-entitlement/grant', entitlement, { body, csrf })
-export const updateEntitlement = (body: EntitlementUpdateForm, csrf: string) =>
-  request('admin/service-entitlement/update', entitlement, { body, csrf })
-export const suspend = (body: StatusForm, suspended: boolean, csrf: string) =>
-  request(
-    `admin/service-entitlement/${suspended ? 'suspend' : 'resume'}`,
-    entitlement,
-    { body, csrf },
-  )
 export const listServiceEvents = (
-  resource: 'service-item' | 'service-entitlement',
+  resource: 'service-item' | 'teaching-space' | 'device',
   id: string,
   pageNum: number,
   csrf: string,
@@ -164,5 +143,39 @@ export const updateDevice = (
   },
   csrf: string,
 ) => request('admin/device/update', device, { body, csrf })
-export const retireDevice = (id: string, rowVersion: string, csrf: string) =>
-  request('admin/device/retire', device, { body: { id, rowVersion }, csrf })
+export const retireDevice = (body: StatusForm, csrf: string) =>
+  request('admin/device/retire', device, { body, csrf })
+
+/** 维护场所时保留学校和版本，分页范围由 ticket 核验。 */
+function space(value: unknown) {
+  const row = record(value)
+  return {
+    id: identifier(row.id),
+    schoolId: identifier(row.schoolId),
+    roomCode: text(row.roomCode),
+    roomKind: choices('MULTIMEDIA_CLASSROOM', 'COMPUTER_LAB')(row.roomKind),
+    campusName: text(row.campusName),
+    buildingName: text(row.buildingName),
+    roomLabel: text(row.roomLabel),
+    serviceAreaCode: text(row.serviceAreaCode),
+    status: choices('ACTIVE', 'RETIRED')(row.status),
+    rowVersion: decimal(row.rowVersion),
+  }
+}
+export type Space = ReturnType<typeof space>
+export const listSpaces = (
+  customerId: string,
+  pageNum: number,
+  csrf: string,
+  signal?: AbortSignal,
+) =>
+  request('admin/teaching-space/list', page(space), {
+    body: { customerId, pageNum, pageSize: 20 },
+    csrf,
+    signal,
+  })
+export const saveSpace = (
+  action: 'add' | 'update' | 'retire',
+  body: object,
+  csrf: string,
+) => request('admin/teaching-space/' + action, space, { body, csrf })

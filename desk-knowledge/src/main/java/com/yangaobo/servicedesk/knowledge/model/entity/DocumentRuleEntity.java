@@ -80,4 +80,6 @@ public class DocumentRuleEntity implements Serializable {
      * 规则登记时间。
      */
     private LocalDateTime createdAt;
+    /** 可选教学场所。 */
+    private String roomId;
 }

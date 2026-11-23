@@ -39,6 +39,9 @@ public class OnsiteBookingEntity implements Serializable {
      */
     private String slotId;
 
+    /** 预约容量所属学校。 */
+    private String schoolId;
+
     /**
      * 申请时区域。
      */

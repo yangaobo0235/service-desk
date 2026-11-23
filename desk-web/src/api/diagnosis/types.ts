@@ -61,6 +61,7 @@ export type TaskInput = {
   clientActionId: string
   goal: string
   serviceItemId?: string | null
+  roomId?: string | null
   deviceId?: string | null
   supportContext?: SupportContextForm
 }

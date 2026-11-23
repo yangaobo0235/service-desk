@@ -12,11 +12,11 @@
     <choose>
       <when test="customer">
         AND t.requester_id = #{actor.ownerId}
-        AND t.customer_id = #{actor.organizationId}
+        AND t.school_id = #{actor.organizationId}
         AND e.visibility = 'PUBLIC'
       </when>
       <when test="actor.customerIds.size() > 0">
-        AND t.customer_id IN
+        AND t.school_id IN
         <foreach collection="actor.customerIds" item="id" open="(" close=")" separator=",">
           #{id}
         </foreach>

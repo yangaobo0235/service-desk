@@ -1,5 +1,10 @@
 package com.yangaobo.servicedesk.ticket.service.impl;
 
+import com.yangaobo.servicedesk.ticket.error.SupportErrorCode;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import com.yangaobo.servicedesk.ticket.model.dto.support.ServiceAdmission;
+import com.yangaobo.servicedesk.ticket.model.vo.support.EntitledServiceVO;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yangaobo.servicedesk.api.user.dto.IdentityDTO;
@@ -10,14 +15,14 @@ import com.yangaobo.servicedesk.common.util.IdentifierGenerator;
 import com.yangaobo.servicedesk.ticket.component.BusinessTransaction;
 import com.yangaobo.servicedesk.ticket.component.RequestDigest;
 import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
-import com.yangaobo.servicedesk.ticket.model.entity.ServiceEventEntity;
+import com.yangaobo.servicedesk.ticket.model.entity.CatalogEventEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.ServiceItemEntity;
 import com.yangaobo.servicedesk.ticket.model.form.support.ServiceItemCreateForm;
 import com.yangaobo.servicedesk.ticket.model.form.support.ServiceItemUpdateForm;
 import com.yangaobo.servicedesk.ticket.model.form.support.ServiceStatusForm;
 import com.yangaobo.servicedesk.ticket.model.form.support.SupportQueryForm;
 import com.yangaobo.servicedesk.ticket.model.vo.support.ServiceItemVO;
-import com.yangaobo.servicedesk.ticket.service.IServiceEventService;
+import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
 import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import com.yangaobo.servicedesk.ticket.service.SupportAuthorization;
 import com.yangaobo.servicedesk.ticket.service.TicketViews;
@@ -41,7 +46,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
 public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, ServiceItemEntity>
         implements IServiceItemService {
-    private final IServiceEventService events;
+    private final ICatalogEventService events;
     private final RequestDigest digest;
     private final BusinessTransaction transactions;
 
@@ -108,6 +113,8 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
                     item.setServiceCode(form.getServiceCode());
                     item.setCategory(form.getCategory());
                     item.setServiceName(form.getServiceName());
+                    item.setRoomScope(form.getRoomScope() == null ? "BOTH" : form.getRoomScope());
+                    item.setDutyQueue(form.getDutyQueue() == null ? "GENERAL" : form.getDutyQueue());
                     item.setSupportScope(form.getSupportScope());
                     item.setOnsiteSupported(form.getOnsiteSupported());
                     item.setStatus("ACTIVE");
@@ -122,7 +129,6 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
                     events.append(
                             actor,
                             item.getId(),
-                            null,
                             form.getClientActionId(),
                             hash,
                             "SERVICE_CREATED",
@@ -153,6 +159,8 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
                     if (!"ACTIVE".equals(item.getStatus()))
                         throw new BusinessException(CommonErrorCode.CONFLICT);
                     item.setServiceName(form.getServiceName());
+                    if (form.getRoomScope() != null) item.setRoomScope(form.getRoomScope());
+                    if (form.getDutyQueue() != null) item.setDutyQueue(form.getDutyQueue());
                     item.setSupportScope(form.getSupportScope());
                     item.setOnsiteSupported(form.getOnsiteSupported());
                 });
@@ -211,7 +219,7 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
                                     .eq(ServiceItemEntity::getRowVersion, version))
                             != 1) throw new BusinessException(CommonErrorCode.CONFLICT);
                     ServiceItemVO after = TicketViews.of(item);
-                    events.append(actor, id, null, key, hash, type, before, after, reason);
+                    events.append(actor, id, key, hash, type, before, after, reason);
                     return after;
                 },
                 () -> receipt(actor, key, hash));
@@ -221,7 +229,37 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
      * 回执返回当前有权目标，历史事件保留当时值。
      */
     private ServiceItemVO receipt(IdentityDTO actor, String key, String hash) {
-        ServiceEventEntity event = events.receipt(actor, key, hash);
+        CatalogEventEntity event = events.receipt(actor, key, hash);
         return event == null ? null : query(actor, event.getServiceItemId());
     }
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ServiceAdmission admit(String serviceItemId) {
+        ServiceAdmission admission = new ServiceAdmission();
+        if (serviceItemId != null) {
+            ServiceItemEntity item = baseMapper.lock(serviceItemId);
+            if (item == null || !"ACTIVE".equals(item.getStatus()))
+                throw new BusinessException(SupportErrorCode.SERVICE_NOT_COVERED);
+            admission.setItem(item);
+        }
+        return admission;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public PageVO<EntitledServiceVO> available(IdentityDTO actor, SupportQueryForm form) {
+        SupportAuthorization.customer(actor, form.getCustomerId());
+        form.setStatus("ACTIVE");
+        long total = baseMapper.countItems(form);
+        var rows = baseMapper.listItems(form, form.getPageSize(), form.offset()).stream().map(item -> {
+            EntitledServiceVO view = new EntitledServiceVO();
+            view.setItem(TicketViews.of(item));
+            return view;
+        }).toList();
+        return PageVO.of(rows, total, form);
+    }
+
 }

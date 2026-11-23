@@ -38,6 +38,8 @@ import com.yangaobo.servicedesk.ticket.model.enums.VisibilityEnum;
 import com.yangaobo.servicedesk.ticket.model.form.support.SupportContextForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.OnsiteEligibilityForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketActionForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TeachingImpactForm;
+import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketRetestForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketAssignmentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketCommentForm;
 import com.yangaobo.servicedesk.ticket.model.form.ticket.TicketContentForm;
@@ -52,7 +54,7 @@ import com.yangaobo.servicedesk.ticket.model.vo.ticket.TicketActionReceiptVO;
 import com.yangaobo.servicedesk.ticket.model.vo.ticket.TicketDetailVO;
 import com.yangaobo.servicedesk.ticket.model.vo.ticket.TicketEventVO;
 import com.yangaobo.servicedesk.ticket.model.vo.ticket.TicketVO;
-import com.yangaobo.servicedesk.ticket.service.IServiceEntitlementService;
+import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import com.yangaobo.servicedesk.ticket.service.ITicketDeadlineService;
 import com.yangaobo.servicedesk.ticket.service.ITicketEventService;
 import com.yangaobo.servicedesk.ticket.service.ITicketService;
@@ -83,7 +85,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         implements ITicketService {
     private final TicketEventMapper eventMapper;
     private final ITicketEventService timelineService;
-    private final IServiceEntitlementService entitlementService;
+    private final IServiceItemService serviceItems;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper spaces;
     private final DeviceMapper deviceMapper;
     private final ProductModelMapper modelMapper;
     private final RequestDigest digest;
@@ -112,16 +116,24 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                         actor.getOrganizationId(),
                         form.getServiceItemId(),
                         form.getDeviceId(),
+                        form.getRoomId(),
                         null,
                         null, objectMapper.valueToTree(form));
+        if (form.getRoomId() == null && (form.getServiceLocation() == null || form.getServiceLocation().isBlank()))
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
         JsonNode context = context(form.getSupportContext(), "USER_REPORT");
         return transactions.execute(
                 () -> {
                     TicketEntity replay = creationReceipt(actor, form.getClientRequestId(), form.getSourceDraftRootId(), hash);
                     if (replay != null) return TicketViews.of(replay);
                     ServiceAdmission admission =
-                            entitlementService.admit(
-                                    actor.getOrganizationId(), form.getServiceItemId());
+                            serviceItems.admit(form.getServiceItemId());
+                    var room = form.getRoomId() == null ? null : spaces.lock(actor.getOrganizationId(), form.getRoomId());
+                    if (form.getRoomId() != null && (room == null || !"ACTIVE".equals(room.getStatus())))
+                        throw new BusinessException(CommonErrorCode.NOT_FOUND);
+                    if (room != null && admission.getItem() != null && !"BOTH".equals(admission.getItem().getRoomScope())
+                            && !room.getRoomKind().equals(admission.getItem().getRoomScope()))
+                        throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
                     DeviceEntity device =
                             form.getDeviceId() == null
                                     ? null
@@ -129,6 +141,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     if (form.getDeviceId() != null
                             && (device == null
                             || !actor.getOrganizationId().equals(device.getCustomerId())
+                            || (room != null && !room.getId().equals(device.getRoomId()))
                             || !"ACTIVE".equals(device.getStatus())))
                         throw new BusinessException(DeviceErrorCode.DEVICE_INELIGIBLE);
                     LocalDateTime now = baseMapper.decisionTime();
@@ -140,13 +153,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     ticket.setRequesterId(actor.getOwnerId());
                     ticket.setClientRequestId(form.getClientRequestId());
                     ticket.setRequestHash(hash);
-                    ticket.setSourceDraftId(form.getSourceDraftId());
                     ticket.setHandoverSnapshot(validation == null ? null : validation.getHandover());
                     ticket.setServiceItemId(form.getServiceItemId());
-                    ticket.setEntitlementId(
-                            form.getServiceItemId() == null
-                                    ? null
-                                    : admission.getEntitlement().getId());
                     ticket.setServiceScopeSnapshot(
                             scope(admission, form.getServiceItemId() == null));
                     ticket.setDeviceId(form.getDeviceId());
@@ -154,9 +162,19 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     ticket.setSupportContext(context);
                     ticket.setServiceAreaCode(form.getServiceAreaCode());
                     ticket.setServiceLocation(form.getServiceLocation());
+                    ticket.setDutyQueue(admission.getItem() == null ? "GENERAL" : admission.getItem().getDutyQueue());
+                    if (room != null) {
+                        ticket.setRoomId(room.getId());
+                        ticket.setRoomSnapshot(objectMapper.valueToTree(com.yangaobo.servicedesk.ticket.model.vo.support.TeachingSpaceVO.of(room)));
+                        ticket.setServiceLocation(room.getBuildingName() + " " + room.getRoomLabel());
+                        ticket.setServiceAreaCode(room.getServiceAreaCode());
+                    }
+                    ticket.setRepairRound(1);
+                    applyImpact(ticket, form.getTeachingImpact() == null ? "UNKNOWN" : form.getTeachingImpact(), form.getWorkaround());
                     ticket.setTitle(form.getTitle());
                     ticket.setSymptom(form.getSymptom());
-                    ticket.setAttemptedActions(form.getAttemptedActions());
+                    ticket.setAttemptedActions(form.getAttemptedActions() == null || form.getAttemptedActions().isBlank()
+                            ? null : form.getAttemptedActions());
                     ticket.setPriority(TicketPriorityEnum.NORMAL.getValue());
                     ticket.setStatus(TicketStatusEnum.SUBMITTED.getValue());
                     ticket.setOnsiteEligible(false);
@@ -280,16 +298,34 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     metadata.set("old_context", ticket.getSupportContext());
                     if (!Objects.equals(ticket.getServiceItemId(), form.getServiceItemId())) {
                         ServiceAdmission admission =
-                                entitlementService.admit(
-                                        ticket.getCustomerId(), form.getServiceItemId());
+                                serviceItems.admit(form.getServiceItemId());
                         ticket.setServiceItemId(form.getServiceItemId());
-                        ticket.setEntitlementId(admission.getEntitlement().getId());
                         ticket.setServiceScopeSnapshot(scope(admission, false));
+                        ticket.setDutyQueue(admission.getItem().getDutyQueue());
                     }
                     JsonNode nextContext = context(form.getSupportContext(), "HUMAN_RECORD");
-                    if (!Objects.equals(metadata.get("old_scope"), ticket.getServiceScopeSnapshot())
+                    JsonNode previousTarget = ticket.getFaultTarget();
+                    boolean moved = !Objects.equals(ticket.getServiceLocation(), form.getServiceLocation())
+                            || !Objects.equals(ticket.getServiceAreaCode(), form.getServiceAreaCode());
+                    if (form.getFaultTarget() != null) {
+                        handler(actor, ticket);
+                        state(ticket, "PROCESSING");
+                        if (!Objects.equals(form.getFaultTarget().getLocation(), form.getServiceLocation()))
+                            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+                        ObjectNode target = objectMapper.valueToTree(form.getFaultTarget());
+                        target.put("deviceId", ticket.getDeviceId());
+                        target.put("targetDigest", digest.hash("FAULT_TARGET", id, target));
+                        ticket.setFaultTarget(target);
+                    } else if (moved) {
+                        ticket.setFaultTarget(null);
+                    }
+                    if (moved || !Objects.equals(previousTarget, ticket.getFaultTarget())
+                            || !Objects.equals(metadata.get("old_scope"), ticket.getServiceScopeSnapshot())
                             || diagnosticEnvironmentChanged(ticket.getSupportContext(), nextContext)) {
                         ticket.setDiagnosisContextVersion(Math.addExact(ticket.getDiagnosisContextVersion(), 1L));
+                        ticket.setRetestOutcome(null);
+                        ticket.setRetestSequence(null);
+                        metadata.set("fault_target", ticket.getFaultTarget());
                     }
                     ticket.setSupportContext(nextContext);
                     ticket.setServiceAreaCode(form.getServiceAreaCode());
@@ -556,6 +592,12 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                             && (form.getReferralTarget() == null
                             || form.getReferralTarget().isBlank()))
                         throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+                    if (ResolutionTypeEnum.RESTORED.getValue().equals(form.getResolutionType())
+                            && !"PASS".equals(ticket.getRetestOutcome())
+                            || ResolutionTypeEnum.GUIDANCE.getValue().equals(form.getResolutionType())
+                            && ("TEMPORARILY_RESTORED".equals(ticket.getTeachingImpact())
+                            || ticket.getFaultTarget() != null && !"PASS".equals(ticket.getRetestOutcome())))
+                        throw new BusinessException(CommonErrorCode.CONFLICT);
                     ticket.setStatus(TicketStatusEnum.RESOLVED.getValue());
                     ticket.setResolutionType(form.getResolutionType());
                     ticket.setResolvedAt(now);
@@ -608,6 +650,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     requester(actor, ticket);
                     state(ticket, TicketStatusEnum.RESOLVED.getValue());
                     metadata.put("previous_resolution_type", ticket.getResolutionType());
+                    ticket.setRepairRound(Math.addExact(ticket.getRepairRound(), 1));
+                    ticket.setRetestOutcome(null);
+                    ticket.setRetestSequence(null);
                     ticket.setStatus(TicketStatusEnum.PROCESSING.getValue());
                     ticket.setResolutionType(null);
                     ticket.setResolvedAt(null);
@@ -743,9 +788,10 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     LocalDateTime now = baseMapper.decisionTime();
                     ObjectNode metadata = objectMapper.createObjectNode();
                     change.apply(ticket, now, metadata);
-                    stateWriter.save(ticket, now);
                     TicketEventEntity event = append(ticket, actor, type, form.getClientActionId(), hash,
                             from, visibility, content, metadata, now);
+                    if ("RETEST_RECORDED".equals(type)) ticket.setRetestSequence(event.getSequenceNumber());
+                    stateWriter.save(ticket, now);
                     draftClient.requireValid(validation, baseMapper.decisionTime());
                     return receiptService.view(receiptService.record(actor, ticket, null, event,
                             TicketActionTypeEnum.fromEvent(type).getValue(), form.getClientActionId(), hash,
@@ -834,14 +880,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
      */
     private JsonNode scope(ServiceAdmission admission, boolean triage) {
         ObjectNode result = objectMapper.createObjectNode();
-        result.put("schema_version", 1);
+        result.put("schema_version", 2);
         result.put("admission_type", triage ? "TRIAGE" : "COVERED");
-        result.put(
-                triage ? "admission_entitlement_id" : "entitlement_id",
-                admission.getEntitlement().getId());
-        result.put("qualification_version", admission.getEntitlement().getRowVersion().toString());
-        result.put("starts_on", admission.getEntitlement().getStartsOn().toString());
-        result.put("ends_on", admission.getEntitlement().getEndsOn().toString());
         if (!triage) {
             result.put("service_item_id", admission.getItem().getId());
             result.put("support_scope", admission.getItem().getSupportScope());
@@ -941,7 +981,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                 throw new BusinessException(CommonErrorCode.CONFLICT);
         }
         return draftClient.validate(actor, draftId, purpose, ticket.getCustomerId(),
-                ticket.getServiceItemId(), ticket.getDeviceId(), id, ticket.getRowVersion(), objectMapper.valueToTree(form));
+                ticket.getServiceItemId(), ticket.getDeviceId(), ticket.getRoomId(), id, ticket.getRowVersion(), objectMapper.valueToTree(form));
     }
 
     /**
@@ -976,5 +1016,48 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
          * 在已授权且版本匹配的工单上执行动作。
          */
         void apply(TicketEntity ticket, LocalDateTime now, ObjectNode metadata);
+    }
+
+    /** 校验课堂替代措施，保留真实影响。 */
+    private void applyImpact(TicketEntity ticket, String impact, String workaround) {
+        if ("TEMPORARILY_RESTORED".equals(impact) && (workaround == null || workaround.isBlank()))
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        ticket.setTeachingImpact(impact);
+        ticket.setWorkaround(workaround);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public TicketActionReceiptVO updateImpact(IdentityDTO actor, String id, TeachingImpactForm form) {
+        return mutate(actor, id, form, "IMPACT_UPDATED", form, "PUBLIC", "更新课堂影响", null,
+                (ticket, now, metadata) -> {
+                    active(ticket);
+                    if (!actor.getOwnerId().equals(ticket.getRequesterId())) handler(actor, ticket);
+                    metadata.put("previous_impact", ticket.getTeachingImpact());
+                    metadata.put("previous_workaround", ticket.getWorkaround());
+                    applyImpact(ticket, form.getTeachingImpact(), form.getWorkaround());
+                    metadata.put("teaching_impact", ticket.getTeachingImpact());
+                    metadata.put("workaround", ticket.getWorkaround());
+                });
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public TicketActionReceiptVO recordRetest(IdentityDTO actor, String id, TicketRetestForm form) {
+        return mutate(actor, id, form, "RETEST_RECORDED", form, "PUBLIC", form.getObserved(), null,
+                (ticket, now, metadata) -> {
+                    handler(actor, ticket);
+                    state(ticket, "PROCESSING");
+                    if (ticket.getFaultTarget() == null
+                            || !form.getTargetDigest().equals(ticket.getFaultTarget().path("targetDigest").asText())
+                            || !form.getRepairRound().equals(ticket.getRepairRound())
+                            || !form.getDiagnosisContextVersion().equals(ticket.getDiagnosisContextVersion()))
+                        throw new BusinessException(CommonErrorCode.CONFLICT);
+                    metadata.set("fault_target", ticket.getFaultTarget());
+                    metadata.put("repair_round", ticket.getRepairRound());
+                    metadata.put("diagnosis_context_version", ticket.getDiagnosisContextVersion());
+                    metadata.put("outcome", form.getOutcome());
+                    ticket.setRetestOutcome(form.getOutcome());
+                });
     }
 }

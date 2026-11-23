@@ -81,6 +81,7 @@ public class KnowledgeReadService {
                                         .setAuthVersion(actor.getAuthVersion()))
                         .setPurpose(form.getTicketId() == null ? "NEW_SELF_SERVICE" : "HISTORY");
         if (form.getServiceItemId() != null) query.setServiceItemId(form.getServiceItemId());
+        if (form.getRoomId() != null) query.setRoomId(form.getRoomId());
         if (form.getDeviceId() != null) query.setDeviceId(form.getDeviceId());
         if (form.getTicketId() != null) query.setTicketId(form.getTicketId());
         if ((form.getRunId() == null) != (form.getSourceUsageId() == null))

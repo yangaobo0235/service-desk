@@ -16,6 +16,7 @@ export function slot(value: unknown) {
   const o = record(value)
   return {
     id: identifier(o.id),
+    schoolId: identifier(o.schoolId),
     serviceAreaCode: text(o.serviceAreaCode),
     startsAt: text(o.startsAt),
     endsAt: text(o.endsAt),
@@ -36,6 +37,7 @@ export function booking(value: unknown) {
     ticketId: identifier(o.ticketId),
     slotId: identifier(o.slotId),
     clientRequestId: identifier(o.clientRequestId),
+    schoolId: identifier(o.schoolId),
     serviceAreaCode: text(o.serviceAreaCode),
     visitAddress: text(o.visitAddress),
     status: choices('CONFIRMED', 'REJECTED', 'CANCELLED', 'FINISHED')(o.status),
@@ -53,6 +55,8 @@ export type OnsiteSlot = ReturnType<typeof slot>
 export type OnsiteBooking = ReturnType<typeof booking>
 export interface SlotInput {
   serviceAreaCode: string
+  schoolId: string
+  endsAt: string
   startsAt: string
   bookingOpensAt: string
   bookingClosesAt: string
@@ -140,7 +144,7 @@ export type BookingAction =
         clientActionId: string
         rowVersion: string
         finishResult: 'VISITED' | 'NOT_PERFORMED'
-        performedBy: string
+        performedBy: string | null
         finishNote: string
       }
     }

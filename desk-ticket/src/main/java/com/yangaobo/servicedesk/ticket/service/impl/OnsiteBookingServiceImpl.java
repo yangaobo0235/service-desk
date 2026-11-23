@@ -91,8 +91,8 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
         TicketEntity ticket = readable(actor, ticketMapper.selectById(ticketId));
         eligible(ticket);
         LocalDateTime now = ticketMapper.decisionTime();
-        long total = slotMapper.countBookable(ticket.getServiceAreaCode(), now);
-        var records = slotMapper.listBookable(ticket.getServiceAreaCode(), now, form.getPageSize(), form.offset())
+        long total = slotMapper.countBookable(ticket.getCustomerId(), ticket.getServiceAreaCode(), now);
+        var records = slotMapper.listBookable(ticket.getCustomerId(), ticket.getServiceAreaCode(), now, form.getPageSize(), form.offset())
                 .stream().map(OnsiteViews::slot).toList();
         return PageVO.of(records, total, form);
     }
@@ -137,7 +137,7 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
         eligible(initial);
         verifyTechnician(actor, initial, initial.getAssigneeId());
         var validation = draftClient.validate(actor, form.getSourceDraftId(), "BOOK_ONSITE",
-                initial.getCustomerId(), initial.getServiceItemId(), initial.getDeviceId(), ticketId,
+                initial.getCustomerId(), initial.getServiceItemId(), initial.getDeviceId(), initial.getRoomId(), ticketId,
                 form.getRowVersion(), objectMapper.valueToTree(form));
         return transactions.execute(
                 () -> {
@@ -162,7 +162,7 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
                         throw new BusinessException(BookingErrorCode.BOOKING_NOT_ALLOWED);
                     }
                     OnsiteSlotEntity slot = slotMapper.lock(form.getSlotId());
-                    if (slot == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+                    if (slot == null || !ticket.getCustomerId().equals(slot.getSchoolId())) throw new BusinessException(CommonErrorCode.NOT_FOUND);
                     if (!slot.getServiceAreaCode().equals(ticket.getServiceAreaCode()))
                         throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
                     LocalDateTime now = ticketMapper.decisionTime();
@@ -176,6 +176,7 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
                     booking.setId(IdentifierGenerator.next());
                     booking.setTicketId(ticketId);
                     booking.setSlotId(slot.getId());
+                    booking.setSchoolId(ticket.getCustomerId());
                     booking.setServiceAreaCode(ticket.getServiceAreaCode());
                     booking.setVisitAddress(ticket.getServiceLocation());
                     booking.setClientRequestId(form.getClientRequestId());
@@ -241,7 +242,10 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
         if (old != null) return receipts.view(old);
         TicketEntity initial = readable(actor, ticketMapper.selectById(ticketId));
         if (!handler(actor, initial)) throw new BusinessException(CommonErrorCode.FORBIDDEN);
-        verifyTechnician(actor, initial, form.getPerformedBy());
+        boolean visited = "VISITED".equals(form.getFinishResult());
+        if (visited != (form.getPerformedBy() != null))
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        if (visited) verifyTechnician(actor, initial, form.getPerformedBy());
         return change(actor, ticketId, bookingId, form, "FINISH_BOOKING", (ticket, booking, slot, now) -> {
             if (!handler(actor, ticket)) throw new BusinessException(CommonErrorCode.FORBIDDEN);
             if (now.isBefore(slot.getStartsAt()) || !Set.of("VISITED", "NOT_PERFORMED").contains(form.getFinishResult()))

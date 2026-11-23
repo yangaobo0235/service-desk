@@ -1,5 +1,6 @@
 package com.yangaobo.servicedesk.ticket.service;
 
+import com.yangaobo.servicedesk.ticket.model.form.support.ServiceStatusForm;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.yangaobo.servicedesk.api.user.dto.IdentityDTO;
 import com.yangaobo.servicedesk.common.base.IdVersionForm;
@@ -39,5 +40,5 @@ public interface IDeviceService extends IService<DeviceEntity> {
     /**
      * 停止新增关联，不物理删除历史。
      */
-    DeviceVO retire(IdentityDTO actor, IdVersionForm form);
+    DeviceVO retire(IdentityDTO actor, ServiceStatusForm form);
 }

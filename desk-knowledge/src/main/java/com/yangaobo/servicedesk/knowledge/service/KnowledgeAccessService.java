@@ -55,7 +55,7 @@ public class KnowledgeAccessService {
         var document = documents.selectById(source.getDocumentId());
         if (document == null || document.getProcedureDefinition() == null
                 || document.getProcedureSha256() == null
-                || !document.getProcedureSha256().equals(document.getProcedureValidatedSha256()))
+                || !document.getProcedureSha256().equals(document.getProcedureReviewSha256()))
             throw new BusinessException(CommonErrorCode.CONFLICT);
         return com.yangaobo.servicedesk.api.knowledge.v1.ReviewedProcedure.newBuilder()
                 .setSource(source).setDefinitionSha256(document.getProcedureSha256())
@@ -89,6 +89,7 @@ public class KnowledgeAccessService {
         form.setSessionRef(ref.getSessionRef());
         form.setAuthVersion(ref.getAuthVersion());
         form.setPurpose(query.getPurpose());
+        form.setRoomId(query.hasRoomId() ? query.getRoomId() : null);
         form.setServiceItemId(query.hasServiceItemId() ? query.getServiceItemId() : null);
         form.setDeviceId(query.hasDeviceId() ? query.getDeviceId() : null);
         form.setTicketId(query.hasTicketId() ? query.getTicketId() : null);
@@ -142,7 +143,7 @@ public class KnowledgeAccessService {
                     .setSourceType(parent.getSourceType())
                     .setAudience(parent.getAudience());
             if (document.getProcedureSha256() != null
-                    && document.getProcedureSha256().equals(document.getProcedureValidatedSha256())) {
+                    && document.getProcedureSha256().equals(document.getProcedureReviewSha256())) {
                 source.setProcedureSha256(document.getProcedureSha256());
                 for (var check : document.getProcedureDefinition().path("checks"))
                     source.addProcedureCheckKeys(check.path("checkKey").asText());

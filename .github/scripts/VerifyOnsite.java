@@ -58,7 +58,7 @@ class VerifyOnsite {
             var slots = app.getBean(OnsiteSlotMapper.class);
             var service = app.getBean(IOnsiteBookingService.class);
             var json = app.getBean(ObjectMapper.class);
-            String item = id(), user = id(), entitlement = id(), customer = id(), handler = id();
+            String item = id(), user = id(), customer = id(), handler = id();
             var slotService = app.getBean(com.yangaobo.servicedesk.ticket.service.IOnsiteSlotService.class);
             var admin = new IdentityDTO();
             admin.setOwnerId(user);
@@ -68,6 +68,8 @@ class VerifyOnsite {
             var slotForm = new com.yangaobo.servicedesk.ticket.model.form.onsite.OnsiteSlotForm();
             slotForm.setServiceAreaCode("VERIFY");
             slotForm.setCapacity(1);
+            slotForm.setSchoolId(customer);
+            slotForm.setEndsAt(starts.plusMinutes(45).atOffset(java.time.ZoneOffset.UTC));
             slotForm.setStartsAt(starts.atOffset(java.time.ZoneOffset.UTC));
             slotForm.setBookingOpensAt(tickets.decisionTime().plusHours(1).atOffset(java.time.ZoneOffset.UTC));
             slotForm.setBookingClosesAt(starts.minusHours(1).atOffset(java.time.ZoneOffset.UTC));
@@ -77,6 +79,8 @@ class VerifyOnsite {
             update.setId(draftSlot.getId());
             update.setRowVersion(draftSlot.getRowVersion());
             update.setCapacity(2);
+            update.setSchoolId(customer);
+            update.setEndsAt(slotForm.getEndsAt());
             update.setServiceAreaCode(slotForm.getServiceAreaCode());
             update.setStartsAt(slotForm.getStartsAt());
             update.setBookingOpensAt(slotForm.getBookingOpensAt());
@@ -87,22 +91,47 @@ class VerifyOnsite {
             var publish = new com.yangaobo.servicedesk.common.base.IdVersionForm();
             publish.setId(updated.getId());
             publish.setRowVersion(updated.getRowVersion());
-            var published = slotService.change(admin, publish, false);
-            update.setRowVersion(published.getRowVersion());
-            expect(() -> slotService.update(admin, update), 1004);
+            slotForm.setStartsAt(slotForm.getStartsAt().plusMinutes(15));
+            var overlap = slotService.add(admin, slotForm);
+            var competing = new com.yangaobo.servicedesk.common.base.IdVersionForm();
+            competing.setId(overlap.getId());
+            competing.setRowVersion(overlap.getRowVersion());
+            var publishStart = new CountDownLatch(1);
+            try (var executor = Executors.newFixedThreadPool(2)) {
+                var attempts = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+                for (var candidate : java.util.List.of(publish, competing)) {
+                    attempts.add(executor.submit(() -> {
+                        publishStart.await();
+                        try {
+                            slotService.change(admin, candidate, false);
+                            return true;
+                        } catch (BusinessException rejected) {
+                            require(rejected.getErrorCode().code() == 1004, "重叠时段应报告版本或窗口冲突");
+                            return false;
+                        }
+                    }));
+                }
+                publishStart.countDown();
+                require(attempts.get(0).get() != attempts.get(1).get(), "交叠窗口并发发布只能提交一次");
+            }
+            slotForm.setStartsAt(slotForm.getEndsAt());
+            slotForm.setEndsAt(slotForm.getEndsAt().plusMinutes(10));
+            var adjacent = slotService.add(admin, slotForm);
+            publish.setId(adjacent.getId());
+            publish.setRowVersion(adjacent.getRowVersion());
+            require("PUBLISHED".equals(slotService.change(admin, publish, false).getStatus()), "首尾相接可发布");
             db.update(""" 
                     INSERT INTO it_service_item
                     (id,service_code,category,service_name,support_scope,onsite_supported,created_by,updated_by,change_reason)
                     VALUES (?,?,'TERMINAL','隔离预约项目','Windows办公终端',true,?,?,'隔离实验')
                     """, item, "VERIFY_" + item.toUpperCase(java.util.Locale.ROOT), user, user);
-            db.update("""
-                    INSERT INTO it_service_entitlement
-                    (id,customer_id,service_item_id,starts_on,ends_on,granted_by,updated_by,change_reason)
-                    VALUES (?,?,?,CURRENT_DATE-INTERVAL 1 DAY,CURRENT_DATE+INTERVAL 1 DAY,?,?,'隔离实验')
-                    """, entitlement, customer, item, user, user);
-            OnsiteSlotEntity future = slot(tickets, slots, user, false);
-            TicketEntity a = ticket(tickets, json, item, entitlement, customer, handler);
-            TicketEntity b = ticket(tickets, json, item, entitlement, customer, handler);
+            OnsiteSlotEntity future = slot(tickets, slots, user, customer, false);
+            TicketEntity a = ticket(tickets, json, item, customer, handler);
+            var foreign = slot(tickets, slots, user, id(), false);
+            expect(() -> service.book(actor(a, false), a.getId(), request(foreign.getId())), 1002);
+            require(service.slots(actor(a, false), a.getId(), new BasePageForm()).getRecords()
+                    .stream().noneMatch(row -> row.getId().equals(foreign.getId())), "同区域不同学校不可见");
+            TicketEntity b = ticket(tickets, json, item, customer, handler);
             IdentityDTO customerA = actor(a, false), customerB = actor(b, false), technician = actor(a, true);
             CountDownLatch start = new CountDownLatch(1);
             var requestA = request(future.getId());
@@ -136,15 +165,15 @@ class VerifyOnsite {
                 changed.setSlotId(id());
                 conflict(() -> service.book(owner, winning.getId(), changed));
             }
-            OnsiteSlotEntity past = slot(tickets, slots, user, true);
-            TicketEntity c = ticket(tickets, json, item, entitlement, customer, handler);
+            OnsiteSlotEntity past = slot(tickets, slots, user, customer, true);
+            TicketEntity c = ticket(tickets, json, item, customer, handler);
             // 仅用隔离夹具模拟已开始窗口的历史确认；不添加生产测试接口。
             String booking = id();
             db.update("""
                     INSERT INTO sd_onsite_booking
-                    (id,ticket_id,slot_id,service_area_code,visit_address,client_request_id,request_hash,status,assigned_technician_id,confirmed_at,created_at,updated_at)
-                    VALUES (?,?,?,'VERIFY','隔离地址',?,?,'CONFIRMED',?,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,UTC_TIMESTAMP(6)-INTERVAL 1 DAY)
-                    """, booking, c.getId(), past.getId(), id(), "b".repeat(64), handler);
+                    (id,ticket_id,slot_id,school_id,service_area_code,visit_address,client_request_id,request_hash,status,assigned_technician_id,confirmed_at,created_at,updated_at)
+                    VALUES (?,?,?,?,'VERIFY','隔离地址',?,?,'CONFIRMED',?,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,UTC_TIMESTAMP(6)-INTERVAL 1 DAY,UTC_TIMESTAMP(6)-INTERVAL 1 DAY)
+                    """, booking, c.getId(), past.getId(), customer, id(), "b".repeat(64), handler);
             db.update("UPDATE sd_onsite_slot SET reserved_count=1 WHERE id=?", past.getId());
             conflict(() -> service.cancel(actor(c, false), c.getId(), booking, cancellation(0L)));
             var finish = new OnsiteFinishForm();
@@ -172,11 +201,12 @@ class VerifyOnsite {
     /**
      * 两个相隔一天的窗口用于取消与真实履约边界。
      */
-    private static OnsiteSlotEntity slot(TicketMapper tickets, OnsiteSlotMapper mapper, String actor, boolean past) {
+    private static OnsiteSlotEntity slot(TicketMapper tickets, OnsiteSlotMapper mapper, String actor, String school, boolean past) {
         LocalDateTime now = tickets.decisionTime();
         LocalDateTime start = now.toLocalDate().plusDays(past ? -1 : 1).atTime(1, 0);
         var slot = new OnsiteSlotEntity();
         slot.setId(id());
+        slot.setSchoolId(school);
         slot.setServiceAreaCode("VERIFY");
         slot.setStartsAt(start);
         slot.setEndsAt(start.plusHours(2));
@@ -198,7 +228,7 @@ class VerifyOnsite {
     /**
      * 工单仍沿原受理资格履约，不以设备或未来资格期限替代。
      */
-    private static TicketEntity ticket(TicketMapper mapper, ObjectMapper json, String item, String entitlement, String customer, String handler) {
+    private static TicketEntity ticket(TicketMapper mapper, ObjectMapper json, String item, String customer, String handler) {
         LocalDateTime now = mapper.decisionTime();
         var ticket = new TicketEntity();
         ticket.setId(id());
@@ -208,7 +238,6 @@ class VerifyOnsite {
         ticket.setClientRequestId(id());
         ticket.setRequestHash("a".repeat(64));
         ticket.setServiceItemId(item);
-        ticket.setEntitlementId(entitlement);
         ticket.setServiceScopeSnapshot(json.createObjectNode().put("schema_version", 1).put("admission_type", "COVERED").put("onsite_supported", true));
         ticket.setSupportContext(json.createObjectNode().put("schema_version", 1));
         ticket.setTitle("隔离上门验收");

@@ -37,6 +37,17 @@ public final class ServiceAuditViews {
         result.setId(field(node, "id", "id").asText(null));
         result.setCustomerId(field(node, "customerId", "customer_id").asText(null));
         result.setServiceItemId(field(node, "serviceItemId", "service_item_id").asText(null));
+        result.setRoomId(node.path("roomId").asText(null));
+        result.setSchoolId(node.path("schoolId").asText(null));
+        result.setRoomCode(node.path("roomCode").asText(null));
+        result.setRoomKind(node.path("roomKind").asText(null));
+        result.setRoomLabel(node.path("roomLabel").asText(null));
+        result.setBuildingName(node.path("buildingName").asText(null));
+        result.setCampusName(node.path("campusName").asText(null));
+        result.setStationCode(node.path("stationCode").asText(null));
+        result.setRoomScope(node.path("roomScope").asText(null));
+        result.setDutyQueue(node.path("dutyQueue").asText(null));
+        result.setServiceAreaCode(node.path("serviceAreaCode").asText(null));
         result.setServiceCode(field(node, "serviceCode", "service_code").asText(null));
         result.setCategory(field(node, "category", "category").asText(null));
         result.setServiceName(field(node, "serviceName", "service_name").asText(null));

@@ -42,11 +42,11 @@ public class ServiceItemCreateForm implements Serializable {
     private String serviceCode;
 
     /**
-     * 四类办公IT支持类别。
+     * 四类教学 IT支持类别。
      */
-    @Schema(description = "四类办公IT支持类别。")
+    @Schema(description = "四类教学 IT支持类别。")
     @NotBlank
-    @Pattern(regexp = "TERMINAL|PRINTING|NETWORK|OFFICE_SOFTWARE")
+    @Pattern(regexp = "TERMINAL|TEACHING_AV|NETWORK|TEACHING_SOFTWARE")
     private String category;
 
     /**
@@ -79,4 +79,10 @@ public class ServiceItemCreateForm implements Serializable {
     @NotBlank
     @Size(max = 500)
     private String reason;
+    /** 可受理的课堂或机房类型。 */
+    @Pattern(regexp = "MULTIMEDIA_CLASSROOM|COMPUTER_LAB|BOTH")
+    private String roomScope;
+    /** 负责分流的值班队列。 */
+    @Pattern(regexp = "GENERAL|AV|LAB|NETWORK")
+    private String dutyQueue;
 }

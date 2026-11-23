@@ -25,4 +25,6 @@ public class CatalogEntryDTO implements java.io.Serializable {
      * 可用于新增知识关联。
      */
     private boolean available;
+    /** 场所属校。 */
+    private String schoolId;
 }

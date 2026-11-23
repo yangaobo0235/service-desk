@@ -1,6 +1,16 @@
 # 数据库初始化与迁移
 
-**状态边界（2026-11-17）：现有真实开发MySQL的四个test库已执行正式迁移，37张自有表、585字段的名称、类型及空值与字典无差异。迁移前旧业务表为空；该结果不能证明非空旧业务可自动映射。字段齐全不代表全部业务、模型效果或生产恢复验收完成。历史SQL快照不能视为最终系统安装脚本。**
+可执行校园迁移版本为 user V2、ticket V14、knowledge V6 和 AI 0011。四库共 37 张业务表、598 个字段，测试库与独占空库均已按[数据库设计](../设计/数据库设计.md)逐字段核对。
+
+离线评测另由测试工具维护独立的5张表和专用凭据，其建库和升级不挂到四个业务服务的启动链。结构见[离线评测库](../设计/数据库设计.md#41-独立离线评测库)。
+
+## 高校目标迁移与切换
+
+先清点每库版本、非空记录、未结工单、预约和草稿采用回执，固定备份与原件/索引引用，在隔离副本演练。保留已发布 Flyway/Alembic 文件及校验和。采用增量迁移建立教学场所、可空引用和新投影，再回填经核对的组织、房间、设备及目录；企业权益 ID 不能直接转换为房间 ID，旧地址可能指向多个房间，旧修复状态不能补写 PASS。没有可靠映射的办公数据保留在隔离只读旧基线，历史账号和资料不能自动取得校园权限。
+
+校园目标统一使用 school_id 和 sys_user_school_scope。逐项核对旧 customer_id 的组织类型及 user/ticket/AI 引用，再迁移校园授权；v1 接口继续使用 customerId。把原 it_service_event 中可证明的目录操作映射到 it_catalog_event，有日期的旧权益记录仅留办公历史。事件幂等及采用信息归并前，以工单、操作者、动作键及请求摘要逐一对账；找不到唯一回执的旧事件保留原库，不能合成回执或串到另一张单。旧规程仅有定义摘要，校园使用前须按真实适用范围重新审核；新预约时段和实际到场人也须按已知事实映射。
+
+新业务写入独立目标环境；空库验证与含数据副本演练分开。迁移清单逐类记录源 ID、目标 ID 或只读保留原因，复核设备归属、工单与事件序号、预约容量、回执、四库引用和两种索引后再切换。切换前冻结旧写入、暂停任务领取和调度，先核清在途请求，校验计数与反向引用。切换失败且新侧尚未接受业务写入，可恢复旧入口；已有新写入则冻结双方、对账并前向修复。原库留存，DDL 中断按实际结构和版本恢复。V12 从关联工单回填预约学校，混校或无工单的旧时段需人工核实。V13 在永久 DDL 前确认设备地址和历史回执。V14 将未到场预约的实际执行人置空。
 
 三个Java业务服务使用Flyway，AI使用Alembic；各服务只管理自己的MySQL库。三个MVC应用和AI API在启动就绪前自动执行未应用的版本，迁移失败则中止启动。Gateway不连接数据库，AI receiver/worker不执行DDL。自动迁移执行明确的版本脚本，不根据Entity或Python模型自动推断表结构。
 
@@ -12,10 +22,10 @@ ticket V5在任何DDL前要求旧工单、事件及预约为空，因为旧记�
 
 | 所属服务 | 当前版本 | 唯一迁移源 | 测试库 |
 | --- | --- | --- | --- |
-| user | 1 | [Flyway V1](../../desk-user/src/main/resources/db/migration/V1__initial_schema.sql) | desk_user_test |
-| ticket | 7 | [V1基线](../../desk-ticket/src/main/resources/db/migration/V1__initial_schema.sql) → [V2受控升级](../../desk-ticket/src/main/java/com/yangaobo/servicedesk/ticket/migration/V2__office_it_support.java) → [V3独立版本](../../desk-ticket/src/main/resources/db/migration/V3__diagnosis_versions.sql) → [V4等待期限](../../desk-ticket/src/main/resources/db/migration/V4__ticket_waiting.sql) → [V5回执与预约](../../desk-ticket/src/main/java/com/yangaobo/servicedesk/ticket/migration/V5__action_receipts.java) → [V6诊断附件](../../desk-ticket/src/main/resources/db/migration/V6__diagnostic_attachments.sql) → [V7补充请求草稿](../../desk-ticket/src/main/resources/db/migration/V7__information_draft_event.sql) | desk_ticket_test |
-| knowledge | 5 | [V1基线](../../desk-knowledge/src/main/resources/db/migration/V1__initial_schema.sql) → [V2受控升级](../../desk-knowledge/src/main/java/com/yangaobo/servicedesk/knowledge/migration/V2__office_it_support.java) → [V3原件摘要](../../desk-knowledge/src/main/java/com/yangaobo/servicedesk/knowledge/migration/V3__restore_original_digest.java) → [V4资料安全](../../desk-knowledge/src/main/resources/db/migration/V4__document_safety.sql) → [V5审核规程](../../desk-knowledge/src/main/resources/db/migration/V5__reviewed_procedure.sql) | desk_knowledge_test |
-| AI | 0009 | [0001基线](../../desk-ai/src/servicedesk_ai/migrations/versions/0001_initial_schema.py) → [0002升级](../../desk-ai/src/servicedesk_ai/migrations/versions/0002_office_it_support.py) → [0003原件摘要](../../desk-ai/src/servicedesk_ai/migrations/versions/0003_restore_original_digest.py) → [0004私有评价](../../desk-ai/src/servicedesk_ai/migrations/versions/0004_private_feedback.py) → [0005草稿修订](../../desk-ai/src/servicedesk_ai/migrations/versions/0005_draft_revisions.py) → [0006任务与Run](../../desk-ai/src/servicedesk_ai/migrations/versions/0006_collaborative_agent.py) → [0007父子证据](../../desk-ai/src/servicedesk_ai/migrations/versions/0007_evidence_sections.py) → [0008草稿确认](../../desk-ai/src/servicedesk_ai/migrations/versions/0008_draft_task_events.py) → [0009草稿对账](../../desk-ai/src/servicedesk_ai/migrations/versions/0009_draft_reconciliation.py) | desk_ai_test |
+| user | 2 | [当前增量](../../desk-user/src/main/java/com/yangaobo/servicedesk/user/migration/V2__school_scope.java) | desk_user_test |
+| ticket | 14 | [当前增量](../../desk-ticket/src/main/resources/db/migration/V14__onsite_attendance.sql) | desk_ticket_test |
+| knowledge | 6 | [当前增量](../../desk-knowledge/src/main/resources/db/migration/V6__campus_review.sql) | desk_knowledge_test |
+| AI | 0011 | [当前增量](../../desk-ai/src/servicedesk_ai/migrations/versions/0011_conversation_school.py) | desk_ai_test |
 
 MySQL 8.4 LTS必须先有目标数据库。使用IDEA的root数据源在`192.168.23.66:3306`执行以下语句只创建空库，再填写应用配置并启动各应用：
 

@@ -57,7 +57,7 @@ onMounted(load)
     >
     <ElSkeleton v-if="busy && !services" :rows="4" animated />
     <section v-if="services" aria-labelledby="eligible-services">
-      <h2 id="eligible-services">已开通服务</h2>
+      <h2 id="eligible-services">教学支持项目</h2>
       <div v-if="services.records.length" class="service-grid">
         <article
           v-for="row in services.records"
@@ -68,14 +68,13 @@ onMounted(load)
           <h3>{{ row.item.serviceName }}</h3>
           <p>{{ row.item.supportScope }}</p>
           <small class="subtle"
-            >有效期 {{ row.startsOn }} 至 {{ row.endsOn
-            }}<template v-if="row.item.onsiteSupported">
+            >教学支持<template v-if="row.item.onsiteSupported">
               · 支持现场服务</template
             ></small
           >
         </article>
       </div>
-      <p v-else>当前没有已开通的服务。</p>
+      <p v-else>尚未登记教学支持项目，可直接报修并由值班员分流。</p>
       <div
         v-if="BigInt(services.total) > BigInt(services.pageSize)"
         class="toolbar"

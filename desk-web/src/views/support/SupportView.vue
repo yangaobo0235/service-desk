@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
   ElAlert,
   ElButton,
@@ -9,14 +9,18 @@ import {
   ElSelect,
   ElSkeleton,
 } from 'element-plus'
-import { listServices, listDevices } from '../../api/support/supportApi'
+import {
+  listServices,
+  listDevices,
+  listRooms,
+} from '../../api/support/supportApi'
 import {
   blankContext,
   type Device,
   type EntitledService,
 } from '../../api/support/types'
 import { createTicket, creationReceipt } from '../../api/ticket/ticketApi'
-import type { TicketCreateForm } from '../../api/ticket/types'
+import { impactLabels, type TicketCreateForm } from '../../api/ticket/types'
 import { newRequestId, ApiError } from '../../api/http'
 import { useAuthStore } from '../../stores/authStore'
 import { useIntakeStore } from '../../stores/intakeStore'
@@ -39,12 +43,27 @@ const form = ref<TicketCreateForm>({
   symptom: description,
   attemptedActions: null,
   supportContext: blankContext(),
+  teachingImpact: 'UNKNOWN',
+  workaround: null,
   serviceAreaCode: null,
   serviceLocation: null,
   sourceDraftId: null,
   sourceDraftRootId: null,
   contentSha256: null,
 })
+const route = useRoute()
+const roomParam = route.query.roomId
+if (typeof roomParam === 'string' && /^[a-f0-9]{32}$/.test(roomParam))
+  form.value.roomId = roomParam
+const rooms = ref<{ id: string; label: string; area: string }[]>([])
+const roomPage = ref(0),
+  roomTotal = ref('0')
+async function loadRooms() {
+  const page = await listRooms(roomPage.value + 1, signal)
+  rooms.value.push(...page.records)
+  roomPage.value++
+  roomTotal.value = page.total
+}
 const pending = ref<TicketCreateForm | null>(null)
 const { busy, error, run, signal } = useOperation()
 const loaded = ref(false)
@@ -58,6 +77,7 @@ function loadChoices() {
     deviceTotal.value = d.total
     services.value = s.records
     devices.value = d.records.filter((row) => row.status === 'ACTIVE')
+    await loadRooms()
     loaded.value = true
   })
 }
@@ -118,7 +138,7 @@ function recover() {
     <div class="page-heading">
       <div>
         <h1>直接报修</h1>
-        <p>描述故障现象。类别不确定时，客服会先协助分流。</p>
+        <p>描述故障现象。类别不确定时，值班员会先协助分流。</p>
       </div>
       <RouterLink :to="{ name: 'my-services' }">查看服务范围</RouterLink>
     </div>
@@ -129,9 +149,9 @@ function recover() {
     </ElAlert>
     <ElSkeleton v-if="busy && !loaded" :rows="4" animated />
     <p v-if="loaded && !services.length">
-      当前没有可用服务，请联系服务团队确认开通范围。
+      当前目录为空，可直接描述问题，由值班人员分流。
     </p>
-    <form v-if="services.length" class="card" @submit.prevent="submit">
+    <form v-if="loaded" class="card" @submit.prevent="submit">
       <label
         >问题标题<ElInput
           v-model="form.title"
@@ -145,6 +165,46 @@ function recover() {
           type="textarea"
           :rows="4"
           maxlength="5000"
+          required
+          :disabled="!!pending"
+      /></label>
+      <label
+        >选择教学场所<ElSelect
+          v-model="form.roomId"
+          clearable
+          :disabled="!!pending"
+          @change="form.deviceId = null"
+          @clear="form.roomId = null"
+          ><ElOption
+            v-for="room in rooms"
+            :key="room.id"
+            :label="room.label"
+            :value="room.id" /></ElSelect
+      ></label>
+      <ElButton
+        v-if="BigInt(roomPage * 100) < BigInt(roomTotal)"
+        @click="run(loadRooms)"
+        >更多场所</ElButton
+      >
+      <label v-if="!form.roomId"
+        >手填教室或机房<ElInput
+          v-model="form.serviceLocation"
+          required
+          maxlength="300"
+          :disabled="!!pending"
+      /></label>
+      <label
+        >教学影响<ElSelect v-model="form.teachingImpact" :disabled="!!pending"
+          ><ElOption
+            v-for="(label, key) in impactLabels"
+            :key="key"
+            :label="label"
+            :value="key" /></ElSelect
+      ></label>
+      <label v-if="form.teachingImpact === 'TEMPORARILY_RESTORED'"
+        >临时措施<ElInput
+          v-model="form.workaround"
+          maxlength="500"
           required
           :disabled="!!pending"
       /></label>
@@ -166,7 +226,9 @@ function recover() {
             :disabled="!!pending"
             @clear="form.deviceId = null"
             ><ElOption
-              v-for="item in devices"
+              v-for="item in devices.filter(
+                (row) => !form.roomId || row.roomId === form.roomId,
+              )"
               :key="item.id"
               :value="item.id"
               :label="item.assetCode" /></ElSelect

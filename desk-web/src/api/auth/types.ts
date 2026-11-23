@@ -19,7 +19,7 @@ export const role = choices(
 export type Role = ReturnType<typeof role>
 export const ROLE_LABELS: Record<Role, string> = {
   CUSTOMER_USER: '客户',
-  SERVICE_AGENT: '客服',
+  SERVICE_AGENT: '值班员',
   TECHNICIAN: '技术人员',
   KNOWLEDGE_ADMIN: '知识管理员',
   SYSTEM_ADMIN: '系统管理员',

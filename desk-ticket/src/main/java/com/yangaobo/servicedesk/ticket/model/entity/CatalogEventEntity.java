@@ -21,8 +21,8 @@ import lombok.NoArgsConstructor;
  */
 @Data
 @NoArgsConstructor
-@TableName(value = "it_service_event", autoResultMap = true)
-public class ServiceEventEntity implements Serializable {
+@TableName(value = "it_catalog_event", autoResultMap = true)
+public class CatalogEventEntity implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -38,10 +38,6 @@ public class ServiceEventEntity implements Serializable {
      */
     private String serviceItemId;
 
-    /**
-     * 资格事件必填，本地复合FK(entitlement_id,service_item_id)→it_service_entitlement(id,service_item_id)。
-     */
-    private String entitlementId;
 
     /**
      * 外部真实操作者账号。
@@ -74,4 +70,8 @@ public class ServiceEventEntity implements Serializable {
      * 业务变更提交时间。
      */
     private LocalDateTime createdAt;
+    /** 教学场所。 */
+    private String roomId;
+    /** 教学资产。 */
+    private String deviceId;
 }

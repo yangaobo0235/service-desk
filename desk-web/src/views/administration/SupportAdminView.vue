@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import {
   ElAlert,
   ElButton,
@@ -14,7 +14,6 @@ import * as api from '../../api/administration/supportApi'
 import {
   categoryNames,
   type Category,
-  type Entitlement,
   type ServiceItem,
 } from '../../api/support/types'
 import { newRequestId } from '../../api/http'
@@ -22,43 +21,32 @@ import { useAuthStore } from '../../stores/authStore'
 import { useOperation } from '../../composables/useOperation'
 const auth = useAuthStore(),
   { busy, error, run, signal } = useOperation()
-const tab = ref(auth.has('SYSTEM_ADMIN') ? 'items' : 'entitlements')
+const tab = ref('items')
 const items = ref<ServiceItem[]>([]),
-  entitlements = ref<Entitlement[]>([]),
   events = ref<api.ServiceEvent[]>([])
 const itemPage = ref(1),
-  entitlementPage = ref(1),
   eventPage = ref(1),
   itemTotal = ref('0'),
-  entitlementTotal = ref('0'),
-  entitlementPageSize = ref(0),
   eventTotal = ref('0'),
-  eventPageSize = ref(0),
-  customerId = ref<string | null>(null)
+  eventPageSize = ref(0)
 const serviceCode = ref(''),
   category = ref<Category>('TERMINAL'),
   serviceName = ref(''),
   supportScope = ref(''),
+  roomScope = ref<ServiceItem['roomScope']>('BOTH'),
+  dutyQueue = ref<ServiceItem['dutyQueue']>('GENERAL'),
   onsite = ref(false),
   reason = ref(''),
   selectedItem = ref<ServiceItem | null>(null)
-const selectedEntitlement = ref<Entitlement | null>(null),
-  serviceItemId = ref(''),
-  startsOn = ref(''),
-  endsOn = ref('')
 const eventTarget = ref<{
-  resource: 'service-item' | 'service-entitlement'
+  resource: 'service-item'
   id: string
 } | null>(null)
 type Pending =
   | { kind: 'create'; body: api.ServiceCreateForm }
   | { kind: 'update'; body: api.ServiceUpdateForm }
   | { kind: 'disable'; body: api.StatusForm }
-  | { kind: 'grant'; body: api.GrantForm }
-  | { kind: 'dates'; body: api.EntitlementUpdateForm }
-  | { kind: 'suspend' | 'resume'; body: api.StatusForm }
 const pending = ref<Pending | null>(null)
-const canGrant = computed(() => auth.has('SERVICE_AGENT'))
 async function load() {
   const csrf = await auth.token()
   const jobs = [
@@ -67,16 +55,6 @@ async function load() {
       itemTotal.value = data.total
     }),
   ]
-  if (canGrant.value)
-    jobs.push(
-      api
-        .listEntitlements(customerId.value, entitlementPage.value, csrf, signal)
-        .then((data) => {
-          entitlements.value = data.records
-          entitlementTotal.value = data.total
-          entitlementPageSize.value = data.pageSize
-        }),
-    )
   await Promise.all(jobs)
 }
 onMounted(() => void run(load))
@@ -87,29 +65,21 @@ function editItem(row: ServiceItem) {
   category.value = row.category
   serviceName.value = row.serviceName
   supportScope.value = row.supportScope
+  roomScope.value = row.roomScope
+  dutyQueue.value = row.dutyQueue
   onsite.value = row.onsiteSupported
-  reason.value = ''
-}
-function editEntitlement(row: Entitlement) {
-  if (pending.value) return
-  selectedEntitlement.value = row
-  customerId.value = row.customerId
-  serviceItemId.value = row.serviceItemId
-  startsOn.value = row.startsOn
-  endsOn.value = row.endsOn
   reason.value = ''
 }
 function clear() {
   if (pending.value) return
   selectedItem.value = null
-  selectedEntitlement.value = null
   serviceCode.value = ''
   serviceName.value = ''
   supportScope.value = ''
+  roomScope.value = 'BOTH'
+  dutyQueue.value = 'GENERAL'
+  onsite.value = false
   reason.value = ''
-  startsOn.value = ''
-  endsOn.value = ''
-  serviceItemId.value = ''
 }
 async function execute() {
   if (!pending.value) return
@@ -124,16 +94,6 @@ async function execute() {
       break
     case 'disable':
       await api.disableItem(p.body, csrf)
-      break
-    case 'grant':
-      await api.grant(p.body, csrf)
-      break
-    case 'dates':
-      await api.updateEntitlement(p.body, csrf)
-      break
-    case 'suspend':
-    case 'resume':
-      await api.suspend(p.body, p.kind === 'suspend', csrf)
       break
   }
   pending.value = null
@@ -154,6 +114,8 @@ function save(kind: Pending['kind']) {
             category: category.value,
             serviceName: serviceName.value,
             supportScope: supportScope.value,
+            roomScope: roomScope.value,
+            dutyQueue: dutyQueue.value,
             onsiteSupported: onsite.value,
           },
         }
@@ -170,36 +132,11 @@ function save(kind: Pending['kind']) {
                   ...body,
                   serviceName: serviceName.value,
                   supportScope: supportScope.value,
+                  roomScope: roomScope.value,
+                  dutyQueue: dutyQueue.value,
                   onsiteSupported: onsite.value,
                 },
               }
-      } else if (kind === 'grant') {
-        if (!customerId.value) throw new Error('请选择客户范围')
-        pending.value = {
-          kind,
-          body: {
-            ...base,
-            customerId: customerId.value,
-            serviceItemId: serviceItemId.value,
-            startsOn: startsOn.value,
-            endsOn: endsOn.value,
-          },
-        }
-      } else {
-        const row = selectedEntitlement.value
-        if (!row) return
-        const body = { ...base, id: row.id, rowVersion: row.rowVersion }
-        pending.value =
-          kind === 'dates'
-            ? {
-                kind,
-                body: {
-                  ...body,
-                  startsOn: startsOn.value,
-                  endsOn: endsOn.value,
-                },
-              }
-            : { kind, body }
       }
     }
     await execute()
@@ -212,10 +149,7 @@ function reload() {
     await load()
   })
 }
-function showEvents(
-  resource: 'service-item' | 'service-entitlement',
-  id: string,
-) {
+function showEvents(resource: 'service-item', id: string) {
   eventTarget.value = { resource, id }
   eventPage.value = 1
   eventTotal.value = '0'
@@ -235,10 +169,9 @@ async function loadEvents() {
   eventTotal.value = data.total
   eventPageSize.value = data.pageSize
 }
-function next(kind: 'item' | 'entitlement' | 'event', delta: number) {
+function next(kind: 'item' | 'event', delta: number) {
   void run(async () => {
     if (kind === 'item') itemPage.value += delta
-    else if (kind === 'entitlement') entitlementPage.value += delta
     else eventPage.value += delta
     if (kind === 'event') await loadEvents()
     else await load()
@@ -247,10 +180,8 @@ function next(kind: 'item' | 'entitlement' | 'event', delta: number) {
 </script>
 <template>
   <main>
-    <h1>服务目录与资格</h1>
-    <p>
-      服务目录由系统管理员维护，客户资格由当前范围内客服维护。暂停或到期影响新受理，历史工单保留。
-    </p>
+    <h1>教学支持目录</h1>
+    <p>按教学场所和故障类型选择支持项目，无法分类的报修交总值班处理。</p>
     <ElAlert
       v-if="error"
       :title="error"
@@ -338,6 +269,24 @@ function next(kind: 'item' | 'entitlement' | 'event', delta: number) {
                 required
                 maxlength="2000" /></label
             ><label
+              >适用场所<ElSelect v-model="roomScope" :disabled="!!pending">
+                <ElOption value="BOTH" label="教室及机房" /><ElOption
+                  value="MULTIMEDIA_CLASSROOM"
+                  label="多媒体教室"
+                /><ElOption
+                  value="COMPUTER_LAB"
+                  label="公共机房"
+                /> </ElSelect></label
+            ><label
+              >值班队列<ElSelect v-model="dutyQueue" :disabled="!!pending">
+                <ElOption value="GENERAL" label="总值班" /><ElOption
+                  value="AV"
+                  label="教学影音"
+                /><ElOption value="LAB" label="机房值班" /><ElOption
+                  value="NETWORK"
+                  label="网络值班"
+                /> </ElSelect></label
+            ><label
               >支持现场服务<ElSwitch
                 v-model="onsite"
                 :disabled="!!pending" /></label
@@ -362,133 +311,6 @@ function next(kind: 'item' | 'entitlement' | 'event', delta: number) {
               :disabled="busy || !!pending"
               @click="save('disable')"
               >确认停用</ElButton
-            ><ElButton :disabled="!!pending" @click="clear"
-              >新建 / 清空</ElButton
-            >
-          </div>
-        </form></ElTabPane
-      ><ElTabPane v-if="canGrant" label="客户资格" name="entitlements"
-        ><label
-          >客户范围<ElSelect
-            v-model="customerId"
-            clearable
-            @clear="customerId = null"
-            @change="run(load)"
-            ><ElOption
-              v-for="id in auth.user?.customerIds"
-              :key="id"
-              :value="id"
-              :label="id" /></ElSelect
-        ></label>
-        <div class="card table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>客户</th>
-                <th>项目</th>
-                <th>有效期</th>
-                <th>状态</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in entitlements" :key="row.id">
-                <td>{{ row.customerId }}</td>
-                <td>
-                  {{
-                    items.find((item) => item.id === row.serviceItemId)
-                      ?.serviceName || row.serviceItemId
-                  }}
-                </td>
-                <td>{{ row.startsOn }} 至 {{ row.endsOn }}</td>
-                <td>{{ row.status === 'ACTIVE' ? '有效' : '暂停' }}</td>
-                <td>
-                  <ElButton
-                    :disabled="busy || !!pending"
-                    @click="editEntitlement(row)"
-                    >编辑</ElButton
-                  ><ElButton
-                    :disabled="busy"
-                    @click="showEvents('service-entitlement', row.id)"
-                    >历史</ElButton
-                  >
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="toolbar">
-          <ElButton
-            :disabled="busy || entitlementPage === 1"
-            @click="next('entitlement', -1)"
-            >上一页</ElButton
-          ><span>{{ entitlementTotal }} 条 · 第 {{ entitlementPage }} 页</span
-          ><ElButton
-            :disabled="
-              busy ||
-              BigInt(entitlementPage * entitlementPageSize) >=
-                BigInt(entitlementTotal)
-            "
-            @click="next('entitlement', 1)"
-            >下一页</ElButton
-          >
-        </div>
-        <form
-          class="card"
-          @submit.prevent="save(selectedEntitlement ? 'dates' : 'grant')"
-        >
-          <h2>{{ selectedEntitlement ? '更新客户资格' : '开通客户资格' }}</h2>
-          <p>客户：{{ customerId || '请先选择客户范围' }}</p>
-          <label
-            >服务项目<ElSelect
-              v-model="serviceItemId"
-              :disabled="!!selectedEntitlement || !!pending"
-              ><ElOption
-                v-for="row in items"
-                :key="row.id"
-                :value="row.id"
-                :label="row.serviceName" /></ElSelect></label
-          ><label
-            >开始日期<input
-              v-model="startsOn"
-              type="date"
-              required
-              :disabled="!!pending" /></label
-          ><label
-            >结束日期<input
-              v-model="endsOn"
-              type="date"
-              required
-              :disabled="!!pending" /></label
-          ><label
-            >原因<ElInput
-              v-model="reason"
-              required
-              maxlength="500"
-              :disabled="!!pending"
-          /></label>
-          <div class="toolbar">
-            <ElButton
-              type="primary"
-              native-type="submit"
-              :loading="busy"
-              :disabled="!!pending"
-              >确认保存</ElButton
-            ><ElButton
-              v-if="selectedEntitlement"
-              :disabled="busy || !!pending"
-              @click="
-                save(
-                  selectedEntitlement.status === 'ACTIVE'
-                    ? 'suspend'
-                    : 'resume',
-                )
-              "
-              >{{
-                selectedEntitlement.status === 'ACTIVE'
-                  ? '确认暂停'
-                  : '确认恢复'
-              }}</ElButton
             ><ElButton :disabled="!!pending" @click="clear"
               >新建 / 清空</ElButton
             >

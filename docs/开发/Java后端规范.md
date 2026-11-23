@@ -22,7 +22,7 @@
 
 desk-common承载稳定基础合同、通用业务异常、枚举接口、标识校验与字段级序列化，统一使用base、exception、validator、serialize等职责包，具体类型及消费者见项目结构。只声明这些能力实际需要的Validation、Jackson、文档注解和编译期依赖，不带应用starter或自动装配。公共类型不以“已有两个Maven消费者”为准入门槛；职责稳定且有真实消费者即可共享，后续实施必须接入使用者，不能只建模板。
 
-各服务独立持有Entity和业务枚举，common不集中四个库的持久模型，也不放角色、业务错误全集、身份上下文、Mapper、Web/Security/MyBatis配置或外部客户端。JacksonConfig、EnvironmentConfig、SwaggerConfig等应用装配留在所属应用；公共层只提供无启动副作用的类型与工具。MVC、WebFlux和Python不共用一套框架装配，跨服务共享的是线合同。
+各服务独立持有Entity和业务枚举，common不集中四个库的持久模型，也不放角色、业务错误全集、身份上下文、Mapper、Web/Security/MyBatis配置或外部学校端。JacksonConfig、EnvironmentConfig、SwaggerConfig等应用装配留在所属应用；公共层只提供无启动副作用的类型与工具。MVC、WebFlux和Python不共用一套框架装配，跨服务共享的是线合同。
 
 desk-api维护Java内部Form/DTO/Feign及跨语言.proto唯一源，按数据所有者分包，不依赖应用；调用方显式装配实际客户端、认证、预算及异常转换，不能将Entity或对外VO移入合同库。Java↔Python从同一.proto生成message/stub；Java生成物编入api普通JAR，Python生成物归自身构建制品，均不提交或手改。手写模型的普通class、Serializable及中文Javadoc要求不适用于生成物；合同中文说明写在.proto，生成类型仅在适配边界转换。具体依赖见项目结构。
 
@@ -108,13 +108,13 @@ MyBatis-Plus 3.5.18 的 IService 和 ServiceImpl 分别使用 `com.baomidou.myba
 | 本项目职责 | 主实体或组织方式 |
 | --- | --- |
 | 账号与认证、组织 | UserEntity、OrganizationEntity；各稳定职责使用三件套，可共享实体 Mapper |
-| 服务项目、开通范围、型号、设备及工单 | ServiceItemEntity、ServiceEntitlementEntity、ProductModelEntity、DeviceEntity、TicketEntity；按完整资格/处理用例跨表，不按表机械建CRUD |
-| 上门时段、申请确认 | OnsiteSlotEntity、OnsiteBookingEntity；容量事务属于确认用例 |
+| 服务项目、教学场所、型号、设备及工单 | ServiceItemEntity、TeachingSpaceEntity、ProductModelEntity、DeviceEntity、TicketEntity；按完整场所/处理用例跨表，不按表机械建CRUD |
+| 到场时段、申请确认 | OnsiteSlotEntity、OnsiteBookingEntity；容量事务属于确认用例 |
 | 资料、发布与索引协调 | DocumentEntity，配合系列、关联、事件及IndexJobEntity本地尝试/事务事实，不设投递表 |
 | 工单工作台概况 | ITicketOverviewService / TicketOverviewServiceImpl，普通聚合服务，无概况实体 |
 | 索引副本运维等无主实体用例 | 按实际消费者定义普通接口和实现，不挂无关实体、不搬入 Component |
 
-MyBatis-Plus不支持复合主键通用CRUD。具有生命周期的客户资格使用单id及(customer_id,service_item_id)唯一键；角色/人员范围等纯关联复合主键由所属完整用例Mapper显式操作，不声明双@TableId或给其生成错误的getById。目录/资格与不可变it_service_event同事务，后者不是单独审计CRUD服务。
+MyBatis-Plus不支持复合主键通用CRUD。教学场所使用单 id 及 (school_id,room_code) 唯一键；角色/人员范围等纯关联复合主键由所属完整用例Mapper显式操作，不声明双@TableId或给其生成错误的getById。目录、场所、资产变更与不可变it_catalog_event同事务，后者不是单独审计CRUD服务。
 
 一个Service可跨表，多个独立职责的 Service 可共享主实体。保留各层文件不意味着按表生成HTTP操作，也不因统计工单就强迫概况继承 TicketEntity 三件套。ticket 的通知和时间线可由维护工单完整动作的服务协作，不为凑数量拆模块。
 
@@ -136,9 +136,9 @@ Service 可接收普通 Form、操作者及明确参数，返回安全 VO、内�
 
 ### 3.4 事务与并发
 
-服务资格由ticket的项目及客户开通范围维护，设备可空，不用设备到期替代服务资格。采用AI草稿仍调用原建单/记录/解决/补充请求/预约用例，当前身份和回执访问授权后先查sd_action_receipt，新动作再核验草稿根/修订/内容摘要、目标、期限、版本及当前动作权限，不允许模型直接调用通用保存方法。客户确认事实与内部备注按可见性保存，技术人员私有AI会话不进入共享工单正文。
+教学场所和项目由 ticket 核验，设备可空。影响更新和原功能复测分别入事件；RESTORED 在工单锁内校验轮次、目标、环境及最近结果。采用AI草稿仍调用原建单/记录/解决/补充请求/预约用例，当前身份和回执访问授权后先查sd_action_receipt，新动作再核验草稿根/修订/内容摘要、目标、期限、版本及当前动作权限，不允许模型直接调用通用保存方法。师生确认事实与内部备注按可见性保存，技术人员私有AI会话不进入共享工单正文。
 
-正式动作、回执、事件及通知在同一ticket事务提交，草稿根唯一采用由数据库保护；业务行来源字段不能替代全局回执。工单行版本、诊断环境版本和事件序号分别维护，普通备注不得误判为环境变更。规程作为Document修订内有界定义创建，发布校验固定定义/验证摘要和原件定位；人工案例走Markdown草稿及同一发布流程，记录材料核对依据，不授予原工单或私聊访问权。
+正式动作、回执、事件及通知在同一ticket事务提交，草稿根唯一采用由数据库保护；业务行来源字段不能替代全局回执。工单行版本、诊断环境版本和事件序号分别维护，普通备注不得误判为环境变更。规程作为Document修订内有界定义创建，发布校验绑定原件、定义、受众和规则的审核摘要；人工案例走Markdown草稿及同一发布流程，记录材料核对依据，不授予原工单或私聊访问权。
 
 事务放在负责完整本地原子动作的方法上，不统一加到整个类。多表变更明确回滚策略，必要时 `rollbackFor = Exception.class`，不能捕获异常后误提交；短事务经被代理接口调用，避免 this 自调用失效。
 
@@ -167,11 +167,11 @@ Service 可接收普通 Form、操作者及明确参数，返回安全 VO、内�
 
 ```java
 /**
- * 查询工单时间线和动作回执。
+ * 查询正式工单动作回执。
  *
  * @author yangaobo
  */
-public interface TicketEventMapper extends BaseMapper<TicketEventEntity> {
+public interface ActionReceiptMapper extends BaseMapper<ActionReceiptEntity> {
 
     /**
      * 在已确认的工单范围内读取动作回执。
@@ -179,7 +179,7 @@ public interface TicketEventMapper extends BaseMapper<TicketEventEntity> {
      * @param ticketId 已授权工单标识
      * @param actorId 当前操作者标识
      * @param actionId 原动作幂等键
-     * @return 原事件；不存在时为 null
+     * @return 原动作回执；不存在时为 null
      */
     TicketActionReceiptDTO findActionReceipt(
             @Param("ticketId") String ticketId,
@@ -194,15 +194,15 @@ public interface TicketEventMapper extends BaseMapper<TicketEventEntity> {
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
   "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.yangaobo.servicedesk.ticket.mapper.TicketEventMapper">
+<mapper namespace="com.yangaobo.servicedesk.ticket.mapper.ActionReceiptMapper">
   <select id="findActionReceipt"
     resultType="com.yangaobo.servicedesk.ticket.model.dto.TicketActionReceiptDTO">
     SELECT
       id,
-      sequence_number,
-      to_status,
-      action_request_hash
-    FROM sd_ticket_event
+      ticket_id,
+      result_code,
+      request_hash
+    FROM sd_action_receipt
     WHERE ticket_id = #{ticketId}
       AND actor_id = #{actorId}
       AND client_action_id = #{actionId}
@@ -264,7 +264,7 @@ BaseEnum不附加@JsonValue/@EnumValue，不自动改变JSON或MyBatis映射；�
 
 ```java
 /**
- * 提交办公IT问题的输入参数。
+ * 提交教学 IT 故障的输入参数。
  *
  * @author yangaobo
  */

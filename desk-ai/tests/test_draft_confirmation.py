@@ -114,6 +114,16 @@ async def test_status_change_during_source_check_prevents_proof(confirmation, st
 
 
 @pytest.mark.asyncio
+async def test_pending_draft_expires_at_database_deadline(confirmation):
+    """即使状态仍待采用，校验期间到达数据库期限也不得签发确认凭据。"""
+    service, request, row, _, now = confirmation
+    row["expires_at"] = now
+    with pytest.raises(BusinessError) as error:
+        await service.validate(request)
+    assert error.value.error == CommonErrorCode.CONFLICT
+
+
+@pytest.mark.asyncio
 async def test_fact_change_during_source_check_prevents_proof(confirmation):
     """版本检查必须发生在来源检查之后的最终事务内。"""
     service, request, _, conversation, _ = confirmation

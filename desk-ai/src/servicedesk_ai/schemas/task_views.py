@@ -23,6 +23,7 @@ class TaskView(WireModel):
     id: Identifier
     conversation_id: Identifier
     service_item_id: Identifier | None
+    room_id: Identifier | None = None
     device_id: Identifier | None
     goal: str
     status: TaskStatus

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TeachingSpaceAdmin from './TeachingSpaceAdmin.vue'
+import { newRequestId } from '../../api/http'
 import { onMounted, ref } from 'vue'
 import { ElAlert, ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
 import * as api from '../../api/administration/supportApi'
@@ -23,6 +25,10 @@ const model = ref<api.ModelForm>({
   }),
   selectedModel = ref<ProductModel | null>(null)
 const device = ref<api.DeviceForm>({
+    roomId: '',
+    stationCode: null,
+    reason: '',
+    clientActionId: newRequestId(),
     customerId: '',
     productModelId: '',
     assetCode: '',
@@ -46,10 +52,13 @@ async function load() {
 }
 onMounted(() => void run(load))
 function editModel(row: ProductModel) {
-  if (row.category !== 'COMPUTER' && row.category !== 'PRINTER') return
+  const category = Object.keys(api.modelCategories).find(
+    (key): key is keyof typeof api.modelCategories => key === row.category,
+  )
+  if (!category) return
   selectedModel.value = row
   model.value = {
-    category: row.category,
+    category,
     brand: row.brand,
     modelName: row.modelName,
     supportedSystems: row.supportedSystems,
@@ -58,6 +67,10 @@ function editModel(row: ProductModel) {
 function editDevice(row: Device) {
   selectedDevice.value = row
   device.value = {
+    roomId: row.roomId ?? '',
+    stationCode: row.stationCode,
+    reason: '',
+    clientActionId: newRequestId(),
     customerId: row.customerId,
     productModelId: row.productModelId,
     assetCode: row.assetCode,
@@ -78,6 +91,10 @@ function clearModel() {
 function clearDevice() {
   selectedDevice.value = null
   device.value = {
+    roomId: '',
+    stationCode: null,
+    reason: '',
+    clientActionId: newRequestId(),
     customerId: customerId.value ?? '',
     productModelId: '',
     assetCode: '',
@@ -125,6 +142,10 @@ function saveDevice() {
         {
           id: selectedDevice.value.id,
           rowVersion: selectedDevice.value.rowVersion,
+          roomId: device.value.roomId,
+          stationCode: device.value.stationCode,
+          reason: device.value.reason,
+          clientActionId: device.value.clientActionId,
           assetCode: device.value.assetCode,
           serialNumber: device.value.serialNumber || null,
           location: device.value.location || null,
@@ -141,8 +162,12 @@ function retireDevice() {
   void run(async () => {
     if (!selectedDevice.value) return
     await api.retireDevice(
-      selectedDevice.value.id,
-      selectedDevice.value.rowVersion,
+      {
+        id: selectedDevice.value.id,
+        rowVersion: selectedDevice.value.rowVersion,
+        reason: device.value.reason,
+        clientActionId: device.value.clientActionId,
+      },
       await auth.token(),
     )
     clearDevice()
@@ -159,13 +184,14 @@ function next(kind: 'model' | 'device', delta: number) {
   <main>
     <h1>设备与型号</h1>
     <p v-if="!auth.has('SERVICE_AGENT')">
-      型号与设备维护需要客服角色及相应客户范围。
+      型号与设备维护需要值班员角色及相应学校范围。
     </p>
     <template v-else
       ><ElAlert v-if="error" :title="error" type="error" :closable="false" />
       <div class="toolbar">
         <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
       </div>
+      <TeachingSpaceAdmin />
       <h2>型号目录</h2>
       <div class="card table-scroll">
         <table>
@@ -202,9 +228,11 @@ function next(kind: 'model' | 'device', delta: number) {
         <div class="form-grid">
           <label
             >类别<ElSelect v-model="model.category" :disabled="!!selectedModel"
-              ><ElOption value="COMPUTER" label="终端" /><ElOption
-                value="PRINTER"
-                label="打印机" /></ElSelect></label
+              ><ElOption
+                v-for="(label, value) in api.modelCategories"
+                :key="value"
+                :value="value"
+                :label="label" /></ElSelect></label
           ><label
             >品牌<ElInput
               v-model="model.brand"
@@ -282,6 +310,15 @@ function next(kind: 'model' | 'device', delta: number) {
       </div>
       <form class="card" @submit.prevent="saveDevice">
         <h3>{{ selectedDevice ? '更新设备' : '新增设备' }}</h3>
+        <label
+          >场所编号<ElInput v-model="device.roomId" maxlength="32"
+        /></label>
+        <label
+          >机位（可空）<ElInput v-model="device.stationCode" maxlength="64"
+        /></label>
+        <label
+          >变更原因<ElInput v-model="device.reason" maxlength="500"
+        /></label>
         <div class="form-grid">
           <label
             >所属客户<ElSelect

@@ -31,6 +31,7 @@ message ValidateDraftRequest {
   optional string ticket_id = 7;
   optional int64 ticket_row_version = 8;
   string content_sha256 = 9;
+  optional string room_id = 10;
 }
 // 草稿仅返回最小确认事实；不保存消费结果或第二份工单事实。
 message ValidatedDraft {

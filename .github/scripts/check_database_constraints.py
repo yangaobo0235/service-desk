@@ -8,7 +8,7 @@ import pymysql
 
 
 def verify_constraints(connection: dict) -> int:
-    """验证跨客户资格、SQL空值、事实来源与同运行引用，禁止用于业务库。"""
+    """验证跨校场所、SQL空值、事实来源与同运行引用，禁止用于业务库。"""
     db = pymysql.connect(**connection, charset="utf8mb4", autocommit=False)
     checks = 0
     version = json.dumps({"schema_version": 1})
@@ -20,7 +20,7 @@ def verify_constraints(connection: dict) -> int:
                 "other_service",
                 "customer",
                 "other_customer",
-                "entitlement",
+                "room",
                 "actor",
                 "ticket",
                 "conversation",
@@ -62,10 +62,10 @@ def verify_constraints(connection: dict) -> int:
             db.select_db("desk_ticket_ci")
             item = {
                 "id": ids["service"],
-                "service_code": "OFFICE_NETWORK",
+                "service_code": "CAMPUS_NETWORK",
                 "category": "NETWORK",
-                "service_name": "办公网络",
-                "support_scope": "指定办公网络连接问题",
+                "service_name": "教学网络",
+                "support_scope": "指定教学网络连接问题",
                 "created_by": ids["actor"],
                 "updated_by": ids["actor"],
                 "change_reason": "CI夹具",
@@ -76,8 +76,8 @@ def verify_constraints(connection: dict) -> int:
                 item
                 | {
                     "id": ids["other_service"],
-                    "service_code": "OFFICE_SOFTWARE",
-                    "category": "OFFICE_SOFTWARE",
+                    "service_code": "TEACHING_SOFTWARE",
+                    "category": "TEACHING_SOFTWARE",
                 },
             )
             rejects(
@@ -87,46 +87,37 @@ def verify_constraints(connection: dict) -> int:
                 ),
                 3819,
             )
-            entitlement = {
-                "id": ids["entitlement"],
-                "customer_id": ids["customer"],
-                "service_item_id": ids["service"],
-                "starts_on": "2026-01-01",
-                "ends_on": "2026-12-31",
-                "granted_by": ids["actor"],
-                "updated_by": ids["actor"],
-                "change_reason": "CI夹具",
+            room = {
+                "id": ids["room"], "school_id": ids["customer"], "room_code": "LAB-01",
+                "room_kind": "COMPUTER_LAB", "room_label": "实验机房", "campus_name": "测试校区",
+                "building_name": "实验楼", "service_area_code": "LAB", "created_by": ids["actor"],
+                "updated_by": ids["actor"], "created_at": "2026-01-01", "updated_at": "2026-01-01",
             }
-            insert("it_service_entitlement", entitlement)
-            rejects(
-                lambda: insert("it_service_entitlement", entitlement | {"id": "f" * 32}),
-                1062,
-            )
-            rejects(
-                lambda: cursor.execute("UPDATE it_service_entitlement SET ends_on='2025-01-01'"),
-                3819,
-            )
+            insert("it_teaching_space", room)
+            rejects(lambda: insert("it_teaching_space", room | {"id": "f" * 32}), 1062)
+            rejects(lambda: cursor.execute("UPDATE it_teaching_space SET room_kind='UNKNOWN'"), 3819)
             ticket = {
                 "id": ids["ticket"],
                 "ticket_no": "CI-1",
-                "customer_id": ids["customer"],
+                "school_id": ids["customer"],
                 "requester_id": ids["actor"],
                 "client_request_id": "a" * 32,
                 "request_hash": "a" * 64,
                 "service_item_id": ids["service"],
-                "entitlement_id": ids["entitlement"],
+                "room_id": ids["room"],
+                "room_snapshot": version,
                 "service_scope_snapshot": json.dumps(
                     {"schema_version": 1, "admission_type": "COVERED"}
                 ),
                 "support_context": version,
                 "title": "网络连接问题",
-                "symptom": "办公网络无法连接",
+                "symptom": "教学网络无法连接",
                 "acceptance_due_at": "2099-01-01 00:00:00",
             }
             insert("sd_ticket", ticket)
             rejects(
                 lambda: cursor.execute(
-                    "UPDATE sd_ticket SET customer_id=%s", (ids["other_customer"],)
+                    "UPDATE sd_ticket SET school_id=%s", (ids["other_customer"],)
                 ),
                 1452,
             )
@@ -136,31 +127,20 @@ def verify_constraints(connection: dict) -> int:
                 ),
                 3819,
             )
-            rejects(lambda: cursor.execute("UPDATE sd_ticket SET entitlement_id=NULL"), 3819)
+            rejects(lambda: cursor.execute("UPDATE sd_ticket SET room_id=NULL"), 3819)
             event = {
-                "id": "e" * 32,
-                "service_item_id": ids["other_service"],
-                "entitlement_id": ids["entitlement"],
-                "actor_id": ids["actor"],
-                "event_type": "ENTITLEMENT_GRANTED",
-                "client_action_id": "e" * 32,
-                "request_hash": "e" * 64,
-                "details": version,
+                "id": "e" * 32, "room_id": ids["room"], "actor_id": ids["actor"],
+                "event_type": "ROOM_CREATED", "client_action_id": "e" * 32,
+                "request_hash": "e" * 64, "details": version,
             }
-            rejects(lambda: insert("it_service_event", event), 1452)
-            rejects(
-                lambda: insert(
-                    "it_service_event",
-                    event | {"service_item_id": ids["service"], "entitlement_id": None},
-                ),
-                3819,
-            )
+            rejects(lambda: insert("it_catalog_event", event | {"room_id": "f" * 32}), 1452)
+            rejects(lambda: insert("it_catalog_event", event | {"service_item_id": ids["service"]}), 3819)
 
             db.select_db("desk_ai_ci")
             conversation = {
                 "id": ids["conversation"],
                 "owner_id": ids["actor"],
-                "customer_id": ids["customer"],
+                "school_id": ids["customer"],
                 "mode": "CUSTOMER_SELF_SERVICE",
                 "client_request_id": "b" * 32,
                 "request_hash": "b" * 64,
@@ -174,7 +154,7 @@ def verify_constraints(connection: dict) -> int:
                     "conversation_id": ids["conversation"],
                     "create_action_id": "c" * 32,
                     "create_request_hash": "c" * 64,
-                    "goal": "核对办公网络连接",
+                    "goal": "核对教学网络连接",
                     "support_context": version,
                     "hypothesis_state": json.dumps({"schema_version": 1, "items": []}),
                     "budget_policy": version,

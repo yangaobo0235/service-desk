@@ -13,7 +13,7 @@ import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ProductModelMapper;
 import com.yangaobo.servicedesk.ticket.model.dto.support.ServiceAdmission;
 import com.yangaobo.servicedesk.ticket.model.entity.ServiceItemEntity;
-import com.yangaobo.servicedesk.ticket.service.IServiceEntitlementService;
+import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import com.yangaobo.servicedesk.ticket.service.impl.SupportAccessServiceImpl;
 
 import java.util.Set;
@@ -42,7 +42,7 @@ class SupportTriageTest {
     @Test
     void unclassifiedEntryRetainsNullScopeAndRequiresEntitlement() {
         var identity = mock(IdentityVerificationClient.class);
-        var entitlements = mock(IServiceEntitlementService.class);
+        var serviceItems = mock(IServiceItemService.class);
         var transactions = mock(BusinessTransaction.class);
         when(transactions.execute(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(0)).get());
         var actor = new IdentityDTO();
@@ -56,8 +56,8 @@ class SupportTriageTest {
         item.setSupportScope("仅办公网络");
         var admission = new ServiceAdmission();
         admission.setItem(item);
-        when(entitlements.admit(actor.getOrganizationId(), null)).thenReturn(admission);
-        var service = new SupportAccessServiceImpl(identity, entitlements, transactions,
+        when(serviceItems.admit(null)).thenReturn(admission);
+        var service = new SupportAccessServiceImpl(identity, serviceItems, transactions,
                 mock(TicketMapper.class), mock(DeviceMapper.class), mock(ServiceItemMapper.class),
                 mock(ProductModelMapper.class));
         var form = new SupportAccessForm();
@@ -67,8 +67,8 @@ class SupportTriageTest {
         assertNull(context.getServiceItemId());
         assertEquals(actor.getOrganizationId(), context.getCustomerId());
         assertFalse(context.getSupportScope().contains("仅办公网络"));
-        verify(entitlements).admit(actor.getOrganizationId(), null);
-        when(entitlements.admit(actor.getOrganizationId(), null)).thenThrow(
+        verify(serviceItems).admit(null);
+        when(serviceItems.admit(null)).thenThrow(
                 new BusinessException(SupportErrorCode.SERVICE_NOT_COVERED));
         var rejected = assertThrows(BusinessException.class, () -> service.check(form));
         assertEquals(SupportErrorCode.SERVICE_NOT_COVERED, rejected.getErrorCode());

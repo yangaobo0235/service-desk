@@ -51,6 +51,7 @@ public final class KnowledgeRules {
     public static boolean matches(DocumentRuleEntity rule, SupportContextDTO context) {
         var environment = context.getEnvironment();
         return Objects.equals(rule.getServiceItemId(), context.getServiceItemId())
+                && equal(rule.getRoomId(), context.getRoomId(), false)
                 && equal(rule.getProductModelId(), context.getProductModelId(), false)
                 && equal(
                 rule.getOsName(),

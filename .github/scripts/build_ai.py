@@ -40,6 +40,8 @@ def main() -> None:
             "servicedesk_ai/migrations/versions/0007_evidence_sections.py",
             "servicedesk_ai/migrations/versions/0008_draft_task_events.py",
             "servicedesk_ai/migrations/versions/0009_draft_reconciliation.py",
+            "servicedesk_ai/migrations/versions/0010_campus_room.py",
+            "servicedesk_ai/migrations/versions/0011_conversation_school.py",
             "servicedesk_ai/migrations/sql/0002_office_it_support.sql",
             "servicedesk_ai/migrations/sql/0006_collaborative_agent.sql",
             "servicedesk_ai/diagnosis/execution.py",

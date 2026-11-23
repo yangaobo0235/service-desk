@@ -444,6 +444,7 @@ class DraftService:
                 request.HasField("ticket_id")
                 or request.HasField("ticket_row_version")
                 or request.service_item_id != task.service_item_id
+                or (request.room_id or None) != task.room_id
                 or (request.device_id or None) != task.device_id
             )
         else:

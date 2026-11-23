@@ -33,6 +33,7 @@ export function series(value: unknown) {
 }
 export interface RuleInput {
   serviceItemId: string
+  roomId: string | null
   productModelId: string | null
   osName: string | null
   osVersion: string | null
@@ -43,6 +44,7 @@ function rule(value: unknown): RuleInput {
   const o = record(value)
   return {
     serviceItemId: identifier(o.serviceItemId),
+    roomId: nullable(identifier)(o.roomId ?? null),
     productModelId: nullable(identifier)(o.productModelId),
     osName: nullable(text)(o.osName),
     osVersion: nullable(text)(o.osVersion),
@@ -69,9 +71,9 @@ export function document(value: unknown) {
     applicabilityNote: nullable(text)(o.applicabilityNote),
     procedureDefinition: nullableProcedure(o.procedureDefinition),
     procedureSha256: nullable(text)(o.procedureSha256),
-    procedureValidatedSha256: nullable(text)(o.procedureValidatedSha256),
-    procedureValidatedAt: nullable(text)(o.procedureValidatedAt),
-    procedureValidatedBy: nullable(identifier)(o.procedureValidatedBy),
+    procedureReviewSha256: nullable(text)(o.procedureReviewSha256),
+    procedureReviewedAt: nullable(text)(o.procedureReviewedAt),
+    procedureReviewedBy: nullable(identifier)(o.procedureReviewedBy),
     publicationStatus: choices(
       'DRAFT',
       'PUBLISHED',
@@ -146,6 +148,7 @@ export interface MetadataInput {
 }
 export const blankRule = (): RuleInput => ({
   serviceItemId: '',
+  roomId: null,
   productModelId: null,
   osName: null,
   osVersion: null,

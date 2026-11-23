@@ -37,4 +37,6 @@ public class SupportAccessForm extends com.yangaobo.servicedesk.api.user.form.Ve
      * 明确反馈的问题环境。
      */
     private com.yangaobo.servicedesk.api.ticket.dto.SupportEnvironment environment;
+    /** 可选教学场所。 */
+    private String roomId;
 }

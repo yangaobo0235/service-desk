@@ -22,7 +22,7 @@ import com.yangaobo.servicedesk.ticket.service.SupportAuthorization;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.Set;
+import java.time.ZoneId;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,6 +38,7 @@ import org.springframework.stereotype.Service;
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
 public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteSlotEntity>
         implements IOnsiteSlotService {
+    private static final ZoneId CAMPUS_ZONE = ZoneId.of("Asia/Shanghai");
     private final BusinessTransaction transactions;
     private final TicketMapper ticketMapper;
 
@@ -65,28 +66,8 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
                     if (!slot.getRowVersion().equals(form.getRowVersion())
                             || !OnsiteSlotStatusEnum.DRAFT.getValue().equals(slot.getStatus()))
                         throw new BusinessException(CommonErrorCode.CONFLICT);
-                    LocalDateTime starts =
-                            form.getStartsAt()
-                                    .withOffsetSameInstant(ZoneOffset.UTC)
-                                    .toLocalDateTime();
-                    LocalDateTime opens =
-                            form.getBookingOpensAt()
-                                    .withOffsetSameInstant(ZoneOffset.UTC)
-                                    .toLocalDateTime();
-                    LocalDateTime closes =
-                            form.getBookingClosesAt()
-                                    .withOffsetSameInstant(ZoneOffset.UTC)
-                                    .toLocalDateTime();
-                    validateWindow(starts, opens, closes);
                     LocalDateTime now = ticketMapper.decisionTime();
-                    if (!now.isBefore(opens))
-                        throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-                    slot.setServiceAreaCode(form.getServiceAreaCode());
-                    slot.setStartsAt(starts);
-                    slot.setEndsAt(starts.plusHours(2));
-                    slot.setBookingOpensAt(opens);
-                    slot.setBookingClosesAt(closes);
-                    slot.setCapacity(form.getCapacity());
+                    applyWindow(slot, form, now);
                     slot.setRowVersion(slot.getRowVersion() + 1);
                     slot.setUpdatedAt(now);
                     baseMapper.updateById(slot);
@@ -95,17 +76,29 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
                 () -> null);
     }
 
-    /**
-     * 固定北京时间窗口和开放区间由后端共同校验。
-     */
-    private void validateWindow(LocalDateTime starts, LocalDateTime opens, LocalDateTime closes) {
-        if (!Set.of(1, 3, 6, 8).contains(starts.getHour())
-                || starts.getMinute() != 0
-                || starts.getSecond() != 0
-                || starts.getNano() != 0
-                || !opens.isBefore(closes)
-                || closes.isAfter(starts))
+    /** 按校园本地日期校验人工排班，比较和存储统一使用 UTC。 */
+    private void applyWindow(OnsiteSlotEntity slot, OnsiteSlotForm form, LocalDateTime now) {
+        var starts = form.getStartsAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var ends = form.getEndsAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var opens = form.getBookingOpensAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var closes = form.getBookingClosesAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        if (!now.isBefore(opens) || !opens.isBefore(closes) || closes.isAfter(starts)
+                || !starts.isBefore(ends) || !campusDay(starts).equals(campusDay(ends))
+                || starts.getNano() % 1000 != 0 || ends.getNano() % 1000 != 0
+                || opens.getNano() % 1000 != 0 || closes.getNano() % 1000 != 0)
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        slot.setSchoolId(form.getSchoolId());
+        slot.setServiceAreaCode(form.getServiceAreaCode());
+        slot.setStartsAt(starts);
+        slot.setEndsAt(ends);
+        slot.setBookingOpensAt(opens);
+        slot.setBookingClosesAt(closes);
+        slot.setCapacity(form.getCapacity());
+    }
+
+    /** 获取 UTC 预约时刻在学校所在地的日期。 */
+    private java.time.LocalDate campusDay(LocalDateTime utc) {
+        return utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(CAMPUS_ZONE).toLocalDate();
     }
 
     /**
@@ -125,26 +118,12 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
     @Override
     public OnsiteSlotVO add(IdentityDTO actor, OnsiteSlotForm form) {
         SupportAuthorization.administrator(actor);
-        LocalDateTime starts =
-                form.getStartsAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        LocalDateTime opens =
-                form.getBookingOpensAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        LocalDateTime closes =
-                form.getBookingClosesAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        validateWindow(starts, opens, closes);
         return transactions.execute(
                 () -> {
                     LocalDateTime now = ticketMapper.decisionTime();
-                    if (!now.isBefore(opens))
-                        throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
                     OnsiteSlotEntity slot = new OnsiteSlotEntity();
                     slot.setId(IdentifierGenerator.next());
-                    slot.setServiceAreaCode(form.getServiceAreaCode());
-                    slot.setStartsAt(starts);
-                    slot.setEndsAt(starts.plusHours(2));
-                    slot.setBookingOpensAt(opens);
-                    slot.setBookingClosesAt(closes);
-                    slot.setCapacity(form.getCapacity());
+                    applyWindow(slot, form, now);
                     slot.setReservedCount(0);
                     slot.setStatus(OnsiteSlotStatusEnum.DRAFT.getValue());
                     slot.setCreatedBy(actor.getOwnerId());
@@ -163,9 +142,9 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
     @Override
     public OnsiteSlotVO change(IdentityDTO actor, IdVersionForm form, boolean close) {
         SupportAuthorization.administrator(actor);
-        return transactions.execute(
+        return transactions.executeRangeLocked(
                 () -> {
-                    OnsiteSlotEntity slot = baseMapper.lock(form.getId());
+                    OnsiteSlotEntity slot = close ? baseMapper.lock(form.getId()) : lockForPublish(form);
                     if (slot == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
                     if (!slot.getRowVersion().equals(form.getRowVersion())
                             || !(close
@@ -189,7 +168,27 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
                     slot.setUpdatedAt(now);
                     baseMapper.updateById(slot);
                     return OnsiteViews.slot(slot);
-                },
-                () -> null);
+                });
+    }
+
+    /** 先读出候选区间，再在有序锁定读中核验当前草稿和有效容量窗口。 */
+    private OnsiteSlotEntity lockForPublish(IdVersionForm form) {
+        var candidate = baseMapper.selectById(form.getId());
+        if (candidate == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        var day = campusDay(candidate.getStartsAt());
+        var start = day.atStartOfDay(CAMPUS_ZONE).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var end = day.plusDays(1).atStartOfDay(CAMPUS_ZONE).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var slots = baseMapper.lockDay(candidate.getSchoolId(), candidate.getServiceAreaCode(), start, end);
+        var current = slots.stream().filter(row -> row.getId().equals(form.getId())).findFirst()
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.CONFLICT));
+        for (var row : slots) {
+            boolean occupied = "PUBLISHED".equals(row.getStatus())
+                    || ("CLOSED".equals(row.getStatus()) && row.getReservedCount() > 0);
+            if (!row.getId().equals(current.getId()) && occupied
+                    && row.getStartsAt().isBefore(current.getEndsAt())
+                    && current.getStartsAt().isBefore(row.getEndsAt()))
+                throw new BusinessException(CommonErrorCode.CONFLICT);
+        }
+        return current;
     }
 }

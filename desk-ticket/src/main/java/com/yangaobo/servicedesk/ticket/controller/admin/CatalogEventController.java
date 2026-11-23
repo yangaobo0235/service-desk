@@ -10,5 +10,5 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
-public class ServiceEventController {
+public class CatalogEventController {
 }

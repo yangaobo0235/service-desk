@@ -51,6 +51,7 @@ def dynamic(
             "clientActionId": task_key,
             "goal": case.family.symptom,
             "serviceItemId": binding["serviceItemId"],
+            "roomId": binding["roomId"],
             "supportContext": {"osName": "Windows", "osVersion": "11"},
         },
     )
@@ -176,6 +177,7 @@ async def baseline(
             ContextRequest(
                 actor=identity.actor,
                 service_item_id=binding["serviceItemId"],
+                room_id=binding["roomId"],
                 purpose="NEW_SELF_SERVICE",
                 environment=context,
             ),
@@ -184,6 +186,7 @@ async def baseline(
         query = SourceQuery(
             actor=identity.actor,
             purpose="HISTORY",
+            room_id=binding["roomId"],
             service_item_id=binding["serviceItemId"],
             environment=context,
         )

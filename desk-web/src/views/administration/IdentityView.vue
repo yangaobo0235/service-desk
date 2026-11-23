@@ -206,7 +206,7 @@ function roleLabel(roles: Role[]) {
   <main>
     <h1>组织、账号与人员范围</h1>
     <p>
-      角色与客户范围由后端即时核验，变更会使旧会话失效。最后一名有效管理员不能被停用或移除。
+      角色与学校范围由后端即时核验，变更会使旧会话失效。最后一名有效管理员不能被停用或移除。
     </p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" />
     <form class="toolbar" @submit.prevent="search">
@@ -259,7 +259,7 @@ function roleLabel(roles: Role[]) {
           >
         </div>
         <form class="card" @submit.prevent="saveOrg">
-          <h2>{{ selectedOrg ? '更新组织' : '新增客户组织' }}</h2>
+          <h2>{{ selectedOrg ? '更新组织' : '新增学校主体' }}</h2>
           <label
             >组织代码<ElInput
               v-model="orgCode"
@@ -344,7 +344,7 @@ function roleLabel(roles: Role[]) {
                 value="roles"
                 label="设置角色" /><ElOption
                 value="scopes"
-                label="设置客户范围" /><ElOption
+                label="设置学校范围" /><ElOption
                 value="status"
                 :label="
                   selectedAccount.status === 'ACTIVE' ? '停用账号' : '启用账号'
@@ -394,12 +394,12 @@ function roleLabel(roles: Role[]) {
             @click="accountForm.roles = [...STAFF_ROLES]"
             >选中全部服务商角色</ElButton
           ><label v-if="selectedAccount && accountAction === 'scopes'"
-            >客户范围<ElSelect
+            >学校范围<ElSelect
               v-model="customerIds"
               multiple
               filterable
               allow-create
-              placeholder="选择客户，或输入32位客户组织标识"
+              placeholder="选择客户，或输入32位学校主体标识"
               ><ElOption
                 v-for="org in customers"
                 :key="org.id"

@@ -79,6 +79,7 @@ public class ActionDraftClient {
             String customerId,
             String serviceItemId,
             String deviceId,
+            String roomId,
             String ticketId,
             Long ticketRowVersion, JsonNode input) {
         String root = input.path("sourceDraftRootId").asText(null);
@@ -101,6 +102,7 @@ public class ActionDraftClient {
                         .setCustomerId(customerId);
         if (serviceItemId != null) request.setServiceItemId(serviceItemId);
         if (deviceId != null) request.setDeviceId(deviceId);
+        if (roomId != null) request.setRoomId(roomId);
         if (ticketId != null) request.setTicketId(ticketId);
         if (ticketRowVersion != null) request.setTicketRowVersion(ticketRowVersion);
         Metadata headers = new Metadata();

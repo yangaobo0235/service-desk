@@ -55,7 +55,7 @@ public class SupportAccessController {
             HttpServletResponse response) {
         credentials.requireKnowledge(authorization);
         response.setHeader("X-Desk-Support-Verified", "1");
-        List<CatalogEntryDTO> data = supportAccessService.catalog(form, false);
+        List<CatalogEntryDTO> data = supportAccessService.catalog(form, "SERVICE");
         return Result.success(data);
     }
 
@@ -69,7 +69,20 @@ public class SupportAccessController {
             HttpServletResponse response) {
         credentials.requireKnowledge(authorization);
         response.setHeader("X-Desk-Support-Verified", "1");
-        List<CatalogEntryDTO> data = supportAccessService.catalog(form, true);
+        List<CatalogEntryDTO> data = supportAccessService.catalog(form, "MODEL");
+        return Result.success(data);
+    }
+    /**
+     * 有界场所核验，不跨库读取设备。
+     */
+    @PostMapping("/internal/v1/teaching-spaces/query")
+    public Result<List<CatalogEntryDTO>> rooms(
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody CatalogQueryForm form,
+            HttpServletResponse response) {
+        credentials.requireKnowledge(authorization);
+        response.setHeader("X-Desk-Support-Verified", "1");
+        List<CatalogEntryDTO> data = supportAccessService.catalog(form, "ROOM");
         return Result.success(data);
     }
 }

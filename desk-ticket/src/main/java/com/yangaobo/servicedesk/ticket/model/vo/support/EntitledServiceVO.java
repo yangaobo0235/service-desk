@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.time.LocalDate;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -27,15 +26,5 @@ public class EntitledServiceVO implements Serializable {
     @Schema(description = "当前项目条件。")
     private ServiceItemVO item;
 
-    /**
-     * 资格首日，含当天。
-     */
-    @Schema(description = "资格首日，含当天。")
-    private LocalDate startsOn;
 
-    /**
-     * 资格末日，含当天。
-     */
-    @Schema(description = "资格末日，含当天。")
-    private LocalDate endsOn;
 }

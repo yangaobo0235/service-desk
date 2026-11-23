@@ -25,6 +25,7 @@ public final class OnsiteViews {
     public static OnsiteSlotVO slot(OnsiteSlotEntity value) {
         OnsiteSlotVO result = new OnsiteSlotVO();
         result.setId(value.getId());
+        result.setSchoolId(value.getSchoolId());
         result.setServiceAreaCode(value.getServiceAreaCode());
         result.setStartsAt(
                 value.getStartsAt() == null ? null : value.getStartsAt().toInstant(ZoneOffset.UTC));
@@ -67,6 +68,7 @@ public final class OnsiteViews {
         result.setId(value.getId());
         result.setTicketId(value.getTicketId());
         result.setSlotId(value.getSlotId());
+        result.setSchoolId(value.getSchoolId());
         result.setServiceAreaCode(value.getServiceAreaCode());
         result.setVisitAddress(value.getVisitAddress());
         result.setClientRequestId(value.getClientRequestId());

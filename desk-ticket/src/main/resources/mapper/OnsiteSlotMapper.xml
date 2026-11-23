@@ -5,6 +5,7 @@
   <select id="lock" resultType="com.yangaobo.servicedesk.ticket.model.entity.OnsiteSlotEntity">
     SELECT
       id,
+      school_id,
       service_area_code,
       starts_at,
       ends_at,
@@ -28,6 +29,7 @@
 
   <sql id="entityColumns">
     id,
+    school_id,
     service_area_code,
     starts_at,
     ends_at,
@@ -45,6 +47,14 @@
     updated_at,
     row_version
   </sql>
+
+  <select id="lockDay" resultType="com.yangaobo.servicedesk.ticket.model.entity.OnsiteSlotEntity">
+    SELECT <include refid="entityColumns"/>
+    FROM sd_onsite_slot FORCE INDEX (uk_slot_school_area_start)
+    WHERE school_id = #{school} AND service_area_code = #{area}
+      AND starts_at >= #{dayStart} AND starts_at &lt; #{dayEnd}
+    ORDER BY starts_at FOR UPDATE
+  </select>
 
   <sql id="countSlotsFromWhere">
     FROM sd_onsite_slot
@@ -66,7 +76,7 @@
   <sql id="countBookableFromWhere">
     FROM sd_onsite_slot
     <where>
-      service_area_code = #{area}
+      school_id = #{school} AND service_area_code = #{area}
       AND status = 'PUBLISHED'
       AND booking_opens_at &lt;= #{now}
       AND booking_closes_at &gt; #{now}

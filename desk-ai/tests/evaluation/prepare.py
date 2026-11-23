@@ -3,7 +3,6 @@
 import hashlib
 import json
 import time
-from datetime import date, timedelta
 from pathlib import Path
 
 from tests.evaluation.catalog import Family
@@ -76,17 +75,36 @@ def prepare(base_url: str, accounts: Path, path: Path, families: list[Family]) -
     )
     clients = []
     try:
-        for role in ("admin", "technician", "knowledge", "customer"):
+        for role in ("admin", "knowledge", "customer", "technician"):
             clients.append(Client(base_url, accounts, role))
-        admin, technician, knowledge, customer = clients
-        customer_id = customer.identity["organizationId"]
+        admin, knowledge, customer, technician = clients
+        school = customer.identity["organizationId"]
+        room_key = state.setdefault("roomKey", key())
+        write_json(path, state)
+        room = technician.call(
+            "admin/teaching-space/add",
+            {
+                "schoolId": school,
+                "clientActionId": room_key,
+                "roomCode": "EVAL-" + room_key[:16].upper(),
+                "roomKind": "COMPUTER_LAB",
+                "roomLabel": "规程对照评测机房",
+                "campusName": "合成评测校区",
+                "buildingName": "合成实验楼",
+                "serviceAreaCode": "EVAL",
+                "reason": "合成规程对照使用同一场所",
+            },
+        )
+        if room["schoolId"] != school or room["status"] != "ACTIVE":
+            raise ValueError("冻结机房不属于当前学校或已停用")
         for family in families:
             item = state["families"].setdefault(family.key, {})
+            item["roomId"] = room["id"]
             digest = hashlib.sha256(family.guide().encode()).hexdigest()
             if item.get("guideSha256", digest) != digest:
                 raise ValueError("已冻结规程发生变化，必须使用新评测批次和修订")
             item["guideSha256"] = digest
-            for name in ("service", "grant", "upload", "validate", "index"):
+            for name in ("service", "upload", "validate", "index"):
                 item.setdefault(name + "Key", key())
             write_json(path, state)
             if "serviceItemId" not in item:
@@ -95,7 +113,10 @@ def prepare(base_url: str, accounts: Path, path: Path, families: list[Family]) -
                     {
                         "clientActionId": item["serviceKey"],
                         "serviceCode": "EVAL_" + family.key.upper(),
-                        "category": family.category,
+                        "category": {
+                            "OFFICE_SOFTWARE": "TEACHING_SOFTWARE",
+                            "PRINTING": "TERMINAL",
+                        }.get(family.category, family.category),
                         "serviceName": family.title + "（合成评测专用）",
                         "supportScope": (
                             "仅用于冻结合成案例和用户模拟，不受理真实设备；无远程执行或管理员操作。"
@@ -105,20 +126,6 @@ def prepare(base_url: str, accounts: Path, path: Path, families: list[Family]) -
                     },
                 )
                 item["serviceItemId"] = service["id"]
-                write_json(path, state)
-            if not item.get("granted"):
-                technician.call(
-                    "admin/service-entitlement/grant",
-                    {
-                        "clientActionId": item["grantKey"],
-                        "customerId": customer_id,
-                        "serviceItemId": item["serviceItemId"],
-                        "startsOn": str(date.today()),
-                        "endsOn": str(date.today() + timedelta(days=30)),
-                        "reason": "合成评测30天有效范围",
-                    },
-                )
-                item["granted"] = True
                 write_json(path, state)
             if "seriesId" not in item:
                 series = knowledge.call(

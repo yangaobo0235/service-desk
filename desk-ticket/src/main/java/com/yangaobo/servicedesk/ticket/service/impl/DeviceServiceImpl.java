@@ -1,5 +1,12 @@
 package com.yangaobo.servicedesk.ticket.service.impl;
 
+import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
+import com.yangaobo.servicedesk.ticket.model.entity.TeachingSpaceEntity;
+import com.yangaobo.servicedesk.ticket.component.RequestDigest;
+import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
+import com.yangaobo.servicedesk.ticket.model.form.support.ServiceStatusForm;
+import java.util.TreeSet;
+import java.util.function.Supplier;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yangaobo.servicedesk.api.user.dto.IdentityDTO;
@@ -44,6 +51,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class DeviceServiceImpl extends ServiceImpl<DeviceMapper, DeviceEntity>
         implements IDeviceService {
     private final ProductModelMapper modelMapper;
+    private final TeachingSpaceMapper spaces;
+    private final ICatalogEventService audit;
+    private final RequestDigest digest;
     private final IdentityVerificationClient identityClient;
     private final BusinessTransaction transactions;
 
@@ -71,7 +81,7 @@ public class DeviceServiceImpl extends ServiceImpl<DeviceMapper, DeviceEntity>
      */
     @Override
     public DeviceVO query(IdentityDTO actor, String id) {
-        DeviceEntity entity = baseMapper.selectById(id);
+        DeviceEntity entity = baseMapper.readWithRoom(id);
         if (entity == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
         SupportAuthorization.customer(actor, entity.getCustomerId());
         return TicketViews.of(entity);
@@ -85,8 +95,8 @@ public class DeviceServiceImpl extends ServiceImpl<DeviceMapper, DeviceEntity>
         SupportAuthorization.agent(actor, form.getCustomerId());
         if (!identityClient.eligibility(actor, form.getCustomerId(), null).isCustomerActive())
             throw new BusinessException(CommonErrorCode.CONFLICT);
-        return transactions.execute(
-                () -> {
+        return act(actor, form.getClientActionId(), digest.hash("DEVICE_REGISTERED", null, form), () -> {
+                    var room = activeRoom(form.getCustomerId(), form.getRoomId());
                     ProductModelEntity model = modelMapper.lock(form.getProductModelId());
                     if (model == null || !"ACTIVE".equals(model.getStatus()))
                         throw new BusinessException(DeviceErrorCode.MODEL_UNAVAILABLE);
@@ -96,42 +106,90 @@ public class DeviceServiceImpl extends ServiceImpl<DeviceMapper, DeviceEntity>
                     entity.setProductModelId(form.getProductModelId());
                     entity.setAssetCode(form.getAssetCode().strip().toUpperCase(Locale.ROOT));
                     entity.setSerialNumber(form.getSerialNumber());
-                    entity.setLocation(form.getLocation());
-                    entity.setServiceAreaCode(form.getServiceAreaCode());
+                    place(entity, room, form.getStationCode());
                     entity.setStatus("ACTIVE");
                     entity.setCreatedBy(actor.getOwnerId());
                     entity.setRowVersion(0L);
                     entity.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
                     entity.setUpdatedAt(entity.getCreatedAt());
                     baseMapper.insert(entity);
-                    return TicketViews.of(entity);
-                },
-                () -> null);
+                    var result = TicketViews.of(entity);
+                    audit.append(actor, entity.getId(), form.getClientActionId(), digest.hash("DEVICE_REGISTERED", null, form),
+                            "DEVICE_REGISTERED", null, result, form.getReason());
+                    return result;
+                });
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    @Transactional
     public DeviceVO updateResource(IdentityDTO actor, DeviceUpdateForm form) {
-        DeviceEntity entity = locked(actor, form.getId(), form.getRowVersion());
-        entity.setAssetCode(form.getAssetCode().strip().toUpperCase(Locale.ROOT));
-        entity.setSerialNumber(form.getSerialNumber());
-        entity.setLocation(form.getLocation());
-        entity.setServiceAreaCode(form.getServiceAreaCode());
-        return saveChange(entity);
+        var snapshot = query(actor, form.getId());
+        SupportAuthorization.agent(actor, snapshot.getCustomerId());
+        String hash = digest.hash("DEVICE_MOVED", form.getId(), form);
+        return act(actor, form.getClientActionId(), hash, () -> {
+            var locations = new TreeSet<String>();
+            if (snapshot.getRoomId() != null) locations.add(snapshot.getRoomId());
+            locations.add(form.getRoomId());
+            TeachingSpaceEntity next = null;
+            for (String id : locations) {
+                var room = spaces.lock(snapshot.getCustomerId(), id);
+                if (id.equals(form.getRoomId())) next = room;
+            }
+            if (next == null || !"ACTIVE".equals(next.getStatus())) throw new BusinessException(CommonErrorCode.CONFLICT);
+            var entity = locked(actor, form.getId(), form.getRowVersion());
+            if (!"ACTIVE".equals(entity.getStatus())) throw new BusinessException(CommonErrorCode.CONFLICT);
+            var before = TicketViews.of(entity);
+            entity.setAssetCode(form.getAssetCode().strip().toUpperCase(Locale.ROOT));
+            entity.setSerialNumber(form.getSerialNumber());
+            place(entity, next, form.getStationCode());
+            var result = saveChange(entity);
+            audit.append(actor, entity.getId(), form.getClientActionId(), hash, "DEVICE_MOVED", before, result, form.getReason());
+            return result;
+        });
     }
 
-    /**
-     * {@inheritDoc}
-     */
+    /** {@inheritDoc} */
     @Override
-    @Transactional
-    public DeviceVO retire(IdentityDTO actor, IdVersionForm form) {
-        DeviceEntity entity = locked(actor, form.getId(), form.getRowVersion());
-        entity.setStatus("RETIRED");
-        return saveChange(entity);
+    public DeviceVO retire(IdentityDTO actor, ServiceStatusForm form) {
+        String hash = digest.hash("DEVICE_RETIRED", form.getId(), form);
+        return act(actor, form.getClientActionId(), hash, () -> {
+            var entity = locked(actor, form.getId(), form.getRowVersion());
+            if (!"ACTIVE".equals(entity.getStatus())) throw new BusinessException(CommonErrorCode.CONFLICT);
+            var before = TicketViews.of(entity);
+            entity.setStatus("RETIRED");
+            var result = saveChange(entity);
+            audit.append(actor, entity.getId(), form.getClientActionId(), hash, "DEVICE_RETIRED", before, result, form.getReason());
+            return result;
+        });
+    }
+
+    /** 先读本人动作审计，并发冲突后复核原提交。 */
+    private DeviceVO act(IdentityDTO actor, String key, String hash, Supplier<DeviceVO> action) {
+        Supplier<DeviceVO> replay = () -> {
+            var event = audit.receipt(actor, key, hash);
+            return event == null ? null : query(actor, event.getDeviceId());
+        };
+        return transactions.execute(() -> {
+            var old = replay.get();
+            return old == null ? action.get() : old;
+        }, replay);
+    }
+
+    /** 按所属学校锁定可接收资产的场所。 */
+    private TeachingSpaceEntity activeRoom(String school, String id) {
+        var room = spaces.lock(school, id);
+        if (room == null || !"ACTIVE".equals(room.getStatus())) throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        return room;
+    }
+
+    /** 安装位置取自已核验场所。 */
+    private void place(DeviceEntity device, TeachingSpaceEntity room, String station) {
+        device.setRoomId(room.getId());
+        device.setStationCode(station == null || station.isBlank() ? null : station.strip());
+        device.setLocation(room.getBuildingName() + " " + room.getRoomLabel());
+        device.setServiceAreaCode(room.getServiceAreaCode());
     }
 
     /**
@@ -162,11 +220,7 @@ public class DeviceServiceImpl extends ServiceImpl<DeviceMapper, DeviceEntity>
                                 entity.getSerialNumber() == null,
                                 DeviceEntity::getSerialNumber,
                                 null)
-                        .set(entity.getLocation() == null, DeviceEntity::getLocation, null)
-                        .set(
-                                entity.getServiceAreaCode() == null,
-                                DeviceEntity::getServiceAreaCode,
-                                null))
+                        .set(entity.getStationCode() == null, DeviceEntity::getStationCode, null))
                 != 1) throw new BusinessException(CommonErrorCode.CONFLICT);
         return TicketViews.of(entity);
     }

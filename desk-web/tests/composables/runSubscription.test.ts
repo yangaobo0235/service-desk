@@ -60,6 +60,50 @@ describe('生成订阅的资源生命周期', () => {
     fixture.scope.stop()
   })
 
+  it('断流后的排队运行在下一次核对时显示已完成的回答', async () => {
+    vi.useFakeTimers()
+    const fixture = setup()
+    try {
+      vi.mocked(subscribeRun).mockResolvedValue(false)
+      vi.mocked(getRun)
+        .mockResolvedValueOnce({ id: 'original', status: 'QUEUED' } as Run)
+        .mockResolvedValueOnce({
+          id: 'original',
+          status: 'SUCCEEDED',
+          answer: '请确认教室位置',
+        } as Run)
+      const operation = fixture.follow('original', () => true)
+      await vi.advanceTimersByTimeAsync(2500)
+      await operation
+      expect(getRun).toHaveBeenCalledTimes(2)
+      expect(fixture.options.snapshot).toHaveBeenCalledWith(
+        expect.objectContaining({ answer: '请确认教室位置' }),
+      )
+    } finally {
+      fixture.scope.stop()
+      vi.useRealTimers()
+    }
+  })
+  it('离开会话后停止断线轮询', async () => {
+    vi.useFakeTimers()
+    const fixture = setup()
+    try {
+      vi.mocked(subscribeRun).mockResolvedValue(false)
+      vi.mocked(getRun).mockResolvedValue({
+        id: 'original',
+        status: 'RUNNING',
+      } as Run)
+      const operation = fixture.follow('original', () => true)
+      await vi.advanceTimersByTimeAsync(0)
+      fixture.scope.stop()
+      await operation
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(getRun).toHaveBeenCalledTimes(1)
+    } finally {
+      fixture.scope.stop()
+      vi.useRealTimers()
+    }
+  })
   it('新订阅开始后，旧请求的finally和迟到事件不能覆盖新状态', async () => {
     const fixture = setup()
     const first = deferred<boolean>(),

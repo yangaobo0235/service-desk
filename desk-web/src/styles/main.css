@@ -1,23 +1,27 @@
 :root {
   color-scheme: light;
-  font-family: 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
-  --desk-text: #22263d;
-  --desk-muted: #535b73;
-  --desk-accent: #4758d8;
-  --desk-accent-text: #3d4ab0;
-  --desk-accent-soft: #ebefff;
-  --desk-border: #dce1ef;
+  font-family:
+    'Inter', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --el-border-radius-base: 12px;
+  --el-border-radius-small: 9px;
+  --desk-text: #282636;
+  --desk-muted: #626072;
+  --desk-accent: #6050a3;
+  --desk-accent-text: #49408e;
+  --desk-accent-soft: #efedfa;
+  --desk-border: #e3e1ea;
+  --desk-rail: #f6f5f9;
   --desk-paper: #fff;
-  --desk-canvas: #f4f7fc;
+  --desk-canvas: #fbfafc;
   --desk-gutter: clamp(15px, 3vw, 38px);
-  --desk-shadow: 0 12px 32px #4b53a419;
+  --desk-shadow: 0 5px 22px #514c8614;
   --el-color-primary: var(--desk-accent);
   --el-color-primary-light-3: #7885e5;
   --el-color-primary-light-5: #9da8ec;
   --el-color-primary-light-7: #c3ccf5;
   --el-color-primary-light-8: #d7defb;
-  --el-color-primary-light-9: #ebefff;
-  --el-color-primary-dark-2: #3646b8;
+  --el-color-primary-light-9: #efedfa;
+  --el-color-primary-dark-2: #443989;
   --el-text-color-primary: var(--desk-text);
   --el-text-color-regular: var(--desk-muted);
   --el-border-color: var(--desk-border);
@@ -80,7 +84,7 @@ button:focus-visible {
   display: block;
   background: var(--desk-paper);
   border: 1px solid var(--desk-border);
-  border-radius: 12px;
+  border-radius: 18px;
   padding: 24px;
   margin: 20px 0;
   text-decoration: none;
@@ -91,7 +95,7 @@ main > .panel {
   padding: clamp(14px, 2.25vw, 22px);
   background: var(--desk-paper);
   border: 1px solid var(--desk-border);
-  border-radius: 12px;
+  border-radius: 18px;
 }
 main > .panel > :first-child {
   margin-top: 0;
@@ -127,14 +131,14 @@ input[type='date'],
 input[type='datetime-local'] {
   min-height: 32px;
   border: 1px solid var(--desk-border);
-  border-radius: 4px;
+  border-radius: 10px;
   padding: 0 10px;
 }
 .toolbar,
 .page-heading {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
   margin: 20px 0;
 }
@@ -159,7 +163,7 @@ input[type='datetime-local'] {
   display: inline-block;
   background: var(--desk-accent);
   color: white;
-  border-radius: 7px;
+  border-radius: 12px;
   padding: 9px 14px;
   font-size: 14px;
   font-weight: 650;
@@ -186,6 +190,15 @@ input[type='datetime-local'] {
 .subtle {
   display: block;
   margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.workspace-content details > summary {
+  cursor: pointer;
+  color: var(--desk-accent-text);
+  font-weight: 600;
+}
+.workspace-content :is(main, .card, .panel) {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 .table-scroll {

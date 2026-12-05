@@ -23,6 +23,7 @@ import DiagnosisPanel from '../diagnosis/DiagnosisPanel.vue'
 import AttachmentPanel from './AttachmentPanel.vue'
 import OnsitePanel from './OnsitePanel.vue'
 import TicketActionsPanel from './TicketActionsPanel.vue'
+import TicketDialoguePanel from './TicketDialoguePanel.vue'
 import { ticketQueueReturn } from './ticketQueueRoute'
 import {
   CUSTOMER_TICKET_NEXT,
@@ -38,9 +39,12 @@ const queueReturn = computed(() =>
 )
 const ticket = ref<Ticket | null>(null)
 const events = ref<TicketEvent[]>([])
+const initialTimeline = ref<Awaited<ReturnType<typeof listEvents>> | null>(null)
 const eventPage = ref(1)
 const eventTotal = ref('0')
-const section = ref('timeline')
+const section = ref('dialogue')
+const requesterTaskId = ref<string | null>(null)
+const dialogueVersion = ref(0)
 const customer = computed(() => auth.has('CUSTOMER_USER'))
 const { busy, error, run, signal } = useOperation()
 
@@ -48,9 +52,13 @@ async function load() {
   try {
     const [data, timeline] = await Promise.all([
       getTicket(id, signal),
-      listEvents(id, eventPage.value, signal),
+      listEvents(id, 1, signal),
     ])
     ticket.value = data.ticket
+    requesterTaskId.value = data.requesterTaskId
+    dialogueVersion.value++
+    initialTimeline.value = timeline
+    eventPage.value = timeline.pageNum
     events.value = timeline.records
     eventTotal.value = timeline.total
   } catch (failure) {
@@ -104,146 +112,215 @@ const eventNames: Record<string, string> = {
           ? '返回我的处理'
           : '返回工单列表'
       }}</RouterLink>
-      <section class="card ticket-heading" aria-labelledby="ticket-title">
-        <p class="subtle">{{ ticket.ticketNo }}</p>
-        <h1 id="ticket-title">{{ ticket.title }}</h1>
-        <p>
-          课堂影响 · {{ impactLabels[ticket.teachingImpact] }}
-          {{ ticket.workaround }}
-        </p>
-        <p>
-          第 {{ ticket.repairRound }} 轮原功能复测 ·
-          {{
-            { PASS: '通过', FAIL: '未通过', INCONCLUSIVE: '无法判定' }[
-              ticket.retestOutcome ?? 'INCONCLUSIVE'
-            ]
-          }}{{ ticket.retestOutcome ? '' : '（尚未登记）' }}
-        </p>
-        <div class="toolbar">
-          <ElTag :type="TICKET_TONES[ticket.status]">{{
-            statusNames[ticket.status]
-          }}</ElTag
-          ><span>{{
-            ticket.serviceItemId ? '已分类' : '待分类 · 仅承诺分流'
-          }}</span
-          ><span>{{
-            (customer ? CUSTOMER_TICKET_NEXT : STAFF_TICKET_NEXT)[ticket.status]
-          }}</span>
-          <ElButton :disabled="busy" text @click="run(load)">刷新</ElButton>
-        </div>
-        <p v-if="ticket.followUpAt">
-          等待原因：{{ ticket.waitReason }} · 第 {{ ticket.waitCycle }} 轮 ·
-          下次跟进：
-          {{
-            new Date(ticket.followUpAt).toLocaleString('zh-CN', {
-              timeZone: 'Asia/Shanghai',
-            })
-          }}
-          {{ ticket.followUpNotifiedAt ? '（已提醒处理人）' : '' }}
-        </p>
-        <p v-if="ticket.closureReason">
-          结单原因：{{
-            ticket.closureReason === 'CUSTOMER_CONFIRMED'
-              ? '报障人确认处理结果'
-              : ticket.closureReason === 'CONFIRMATION_TIMEOUT'
-                ? '72小时未反馈自动结单，不代表已修复'
-                : '历史未知'
-          }}
-        </p>
-        <p v-if="ticket.confirmationDueAt">
-          反馈期限：{{
-            new Date(ticket.confirmationDueAt).toLocaleString('zh-CN', {
-              timeZone: 'Asia/Shanghai',
-            })
-          }}
-        </p>
-        <p class="preserve">{{ ticket.symptom }}</p>
-        <TicketActionsPanel
-          :ticket="ticket"
-          :refreshing="busy"
-          @changed="run(load)"
-        />
-      </section>
-      <ElTabs v-model="section" class="ticket-sections">
-        <ElTabPane label="处理时间线" name="timeline">
-          <section class="card" aria-label="处理时间线">
-            <p v-if="!events.length" class="subtle">暂无处理记录。</p>
-            <ol class="timeline">
-              <li v-for="event in events" :key="event.id">
-                <div>
-                  <strong>{{
-                    eventNames[event.eventType] || event.eventType
-                  }}</strong
-                  ><ElTag v-if="event.visibility === 'INTERNAL'" type="warning"
-                    >内部</ElTag
-                  ><time>{{
-                    new Date(event.createdAt).toLocaleString('zh-CN', {
-                      timeZone: 'Asia/Shanghai',
-                    })
-                  }}</time>
-                </div>
-                <p class="preserve">{{ event.content }}</p>
-              </li>
-            </ol>
-            <div class="toolbar">
-              <ElButton :disabled="busy || eventPage === 1" @click="next(-1)"
-                >上一页</ElButton
-              ><span>第 {{ eventPage }} 页 · 共 {{ eventTotal }} 条</span
-              ><ElButton
-                :disabled="busy || BigInt(eventPage * 50) >= BigInt(eventTotal)"
-                @click="next(1)"
-                >下一页</ElButton
-              >
-            </div>
-          </section>
-        </ElTabPane>
-        <ElTabPane label="问题与环境" name="environment" lazy>
-          <article class="card">
-            <h2>问题与环境</h2>
-            <p class="preserve">{{ ticket.symptom }}</p>
-            <h3>已尝试的操作</h3>
-            <p class="preserve">{{ ticket.attemptedActions || '未提供' }}</p>
-            <dl>
-              <dt>系统</dt>
-              <dd>
-                {{ ticket.supportContext.osName || '未知' }}
-                {{ ticket.supportContext.osVersion }}
-              </dd>
-              <dt>软件</dt>
-              <dd>
-                {{ ticket.supportContext.softwareName || '未知' }}
-                {{ ticket.supportContext.softwareVersion }}
-              </dd>
-              <dt>错误码</dt>
-              <dd>{{ ticket.supportContext.errorCode || '未知' }}</dd>
-              <dt>连接</dt>
-              <dd>{{ ticket.supportContext.connectionType }}</dd>
-              <dt>影响范围</dt>
-              <dd>{{ ticket.supportContext.affectedScope }}</dd>
+      <div
+        class="ticket-workspace"
+        :class="{ 'with-assistant': auth.has('TECHNICIAN') }"
+      >
+        <div class="ticket-record">
+          <section class="card ticket-heading" aria-labelledby="ticket-title">
+            <p class="subtle">{{ ticket.ticketNo }}</p>
+            <h1 id="ticket-title">{{ ticket.title }}</h1>
+            <dl class="classroom-facts">
+              <div>
+                <dt>当前教学影响</dt>
+                <dd>{{ impactLabels[ticket.teachingImpact] }}</dd>
+                <small v-if="ticket.workaround">{{ ticket.workaround }}</small>
+              </div>
+              <div>
+                <dt>原故障复测 · 第 {{ ticket.repairRound }} 轮</dt>
+                <dd>
+                  {{
+                    ticket.retestOutcome
+                      ? {
+                          PASS: '通过',
+                          FAIL: '未通过',
+                          INCONCLUSIVE: '无法判定',
+                        }[ticket.retestOutcome]
+                      : '尚未登记'
+                  }}
+                </dd>
+              </div>
             </dl>
-          </article>
-        </ElTabPane>
-        <ElTabPane label="上门服务" name="onsite" lazy>
-          <OnsitePanel :ticket="ticket" @changed="run(load)" />
-        </ElTabPane>
-        <ElTabPane label="诊断附件" name="attachments" lazy>
-          <AttachmentPanel :ticket="ticket" @changed="run(load)" />
-        </ElTabPane>
-        <ElTabPane
-          v-if="auth.has('TECHNICIAN')"
-          name="assistant"
-          label="私有助手"
-          lazy
-        >
-          <DiagnosisPanel :ticket="ticket" @changed="run(load)" />
-        </ElTabPane>
-      </ElTabs>
+            <div class="toolbar">
+              <ElTag :type="TICKET_TONES[ticket.status]">{{
+                statusNames[ticket.status]
+              }}</ElTag
+              ><span>{{
+                ticket.serviceItemId ? '已分类' : '待分类 · 仅承诺分流'
+              }}</span
+              ><span>{{
+                (customer ? CUSTOMER_TICKET_NEXT : STAFF_TICKET_NEXT)[
+                  ticket.status
+                ]
+              }}</span>
+              <ElButton :disabled="busy" text @click="run(load)">刷新</ElButton>
+            </div>
+            <p v-if="ticket.followUpAt">
+              等待原因：{{ ticket.waitReason }} · 第 {{ ticket.waitCycle }} 轮 ·
+              下次跟进：
+              {{
+                new Date(ticket.followUpAt).toLocaleString('zh-CN', {
+                  timeZone: 'Asia/Shanghai',
+                })
+              }}
+              {{ ticket.followUpNotifiedAt ? '（已提醒处理人）' : '' }}
+            </p>
+            <p v-if="ticket.closureReason">
+              结单原因：{{
+                ticket.closureReason === 'CUSTOMER_CONFIRMED'
+                  ? '报障人确认处理结果'
+                  : ticket.closureReason === 'CONFIRMATION_TIMEOUT'
+                    ? '72小时未反馈自动结单，不代表已修复'
+                    : '历史未知'
+              }}
+            </p>
+            <p v-if="ticket.confirmationDueAt">
+              反馈期限：{{
+                new Date(ticket.confirmationDueAt).toLocaleString('zh-CN', {
+                  timeZone: 'Asia/Shanghai',
+                })
+              }}
+            </p>
+            <p class="preserve">{{ ticket.symptom }}</p>
+            <TicketActionsPanel
+              :ticket="ticket"
+              :refreshing="busy"
+              @changed="run(load)"
+            />
+          </section>
+          <ElTabs v-model="section" class="ticket-sections">
+            <ElTabPane label="报修沟通" name="dialogue" lazy>
+              <TicketDialoguePanel
+                v-if="initialTimeline"
+                :revision="dialogueVersion"
+                :initial-page="initialTimeline"
+                :ticket="ticket"
+                :requester-task-id="requesterTaskId"
+              />
+            </ElTabPane>
+            <ElTabPane label="处理时间线" name="timeline">
+              <section class="card" aria-label="处理时间线">
+                <p v-if="!events.length" class="subtle">暂无处理记录。</p>
+                <ol class="timeline">
+                  <li v-for="event in events" :key="event.id">
+                    <div>
+                      <strong>{{
+                        eventNames[event.eventType] || event.eventType
+                      }}</strong
+                      ><ElTag
+                        v-if="event.visibility === 'INTERNAL'"
+                        type="warning"
+                        >内部</ElTag
+                      ><time>{{
+                        new Date(event.createdAt).toLocaleString('zh-CN', {
+                          timeZone: 'Asia/Shanghai',
+                        })
+                      }}</time>
+                    </div>
+                    <p class="preserve">{{ event.content }}</p>
+                  </li>
+                </ol>
+                <div class="toolbar">
+                  <ElButton
+                    :disabled="busy || eventPage === 1"
+                    @click="next(-1)"
+                    >上一页</ElButton
+                  ><span>第 {{ eventPage }} 页 · 共 {{ eventTotal }} 条</span
+                  ><ElButton
+                    :disabled="
+                      busy || BigInt(eventPage * 50) >= BigInt(eventTotal)
+                    "
+                    @click="next(1)"
+                    >下一页</ElButton
+                  >
+                </div>
+              </section>
+            </ElTabPane>
+            <ElTabPane label="问题与环境" name="environment" lazy>
+              <article class="card">
+                <h2>问题与环境</h2>
+                <p class="preserve">{{ ticket.symptom }}</p>
+                <h3>已尝试的操作</h3>
+                <p class="preserve">
+                  {{ ticket.attemptedActions || '未提供' }}
+                </p>
+                <dl>
+                  <dt>系统</dt>
+                  <dd>
+                    {{ ticket.supportContext.osName || '未知' }}
+                    {{ ticket.supportContext.osVersion }}
+                  </dd>
+                  <dt>软件</dt>
+                  <dd>
+                    {{ ticket.supportContext.softwareName || '未知' }}
+                    {{ ticket.supportContext.softwareVersion }}
+                  </dd>
+                  <dt>错误码</dt>
+                  <dd>{{ ticket.supportContext.errorCode || '未知' }}</dd>
+                  <dt>连接</dt>
+                  <dd>{{ ticket.supportContext.connectionType }}</dd>
+                  <dt>影响范围</dt>
+                  <dd>{{ ticket.supportContext.affectedScope }}</dd>
+                </dl>
+              </article>
+            </ElTabPane>
+            <ElTabPane label="上门服务" name="onsite" lazy>
+              <OnsitePanel :ticket="ticket" @changed="run(load)" />
+            </ElTabPane>
+            <ElTabPane label="诊断附件" name="attachments" lazy>
+              <AttachmentPanel :ticket="ticket" @changed="run(load)" />
+            </ElTabPane>
+          </ElTabs>
+        </div>
+        <aside v-if="auth.has('TECHNICIAN')" class="private-desk">
+          <DiagnosisPanel
+            :key="ticket.id"
+            :ticket="ticket"
+            @changed="run(load)"
+          />
+        </aside>
+      </div>
     </template>
   </main>
 </template>
 
 <style scoped>
+.classroom-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 10px;
+}
+.classroom-facts div {
+  padding: 10px;
+  background: var(--desk-rail);
+  border-radius: 8px;
+}
+.classroom-facts dd {
+  font-weight: 650;
+}
+.ticket-workspace {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+  margin-top: 12px;
+}
+.ticket-record,
+.private-desk {
+  min-width: 0;
+}
+.private-desk {
+  background: #f7f6fc;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--desk-border);
+  border-radius: 16px;
+}
+@media (min-width: 1100px) {
+  .with-assistant {
+    grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+  }
+}
 .ticket-heading {
+  margin-top: 0;
   margin-bottom: 16px;
 }
 .ticket-heading h1 {

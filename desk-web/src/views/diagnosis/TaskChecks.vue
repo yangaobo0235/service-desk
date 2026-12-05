@@ -46,6 +46,29 @@ const statusNames: Record<DiagnosticCheck['status'], string> = {
   EXPIRED: '已过期',
   NEEDS_RECHECK: '环境变化，需复查',
 }
+/** 将本人提交的检查结果按实际执行情况呈现。 */
+function answerText(answer: CheckAnswerInput['answer']) {
+  const outcomes = {
+    UNKNOWN: '结果待确认',
+    UNCHANGED: '现象仍然存在',
+    IMPROVED: '有所改善',
+    RESTORED_REPORTED: '本人反馈已恢复',
+  }
+  const value =
+    typeof answer.value === 'boolean'
+      ? answer.value
+        ? '是'
+        : '否'
+      : String(answer.value)
+  return [
+    value,
+    answer.executionStatus &&
+      (answer.executionStatus === 'PERFORMED' ? '已执行' : '尚未执行'),
+    answer.outcome && outcomes[answer.outcome],
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 watch(
   () => busy.value || !!pending.value,
   (value) => emit('pending', value),
@@ -160,24 +183,18 @@ function turnPage(offset: number) {
 </script>
 
 <template>
-  <section class="panel">
-    <h3>待答问题与检查</h3>
-    <p>答复保存后不会自动调用模型；是否执行、是否恢复请按实际填写。</p>
+  <section v-if="checks.length || error || pageNum > 1" class="check-list">
+    <h3>请帮我确认</h3>
+    <p v-if="checks.length">按现场情况填写，保存后可以继续排查。</p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" />
     <article v-for="check in checks" :key="check.id">
-      <p>
-        {{ statusNames[check.status] }} · 第 {{ check.attemptNumber }} 次 ·
-        环境版本 {{ check.contextVersion }}
-      </p>
+      <p>{{ statusNames[check.status] }} · 第 {{ check.attemptNumber }} 次</p>
       <p class="preserve">
         {{ check.instruction ?? '来源已失效，指引已隐藏' }}
       </p>
       <p v-if="check.previousCheckId">这是一次复查，原答复保留在历史中。</p>
       <p v-if="check.normalizedAnswer">
-        反馈：{{ check.normalizedAnswer.value }} · 执行情况：{{
-          check.normalizedAnswer.executionStatus ?? '澄清问题'
-        }}
-        · 结果：{{ check.normalizedAnswer.outcome ?? '不适用' }}
+        你的反馈：{{ answerText(check.normalizedAnswer) }}
       </p>
       <ElButton
         v-if="
@@ -197,12 +214,14 @@ function turnPage(offset: number) {
       >
     </article>
     <ElButton
-      :disabled="busy || pageNum === 1 || !!pending"
+      v-if="pageNum > 1"
+      :disabled="busy || !!pending"
       @click="turnPage(-1)"
       >上一页检查</ElButton
     >
     <ElButton
-      :disabled="busy || BigInt(pageNum * 10) >= BigInt(total) || !!pending"
+      v-if="BigInt(pageNum * 10) < BigInt(total)"
+      :disabled="busy || !!pending"
       @click="turnPage(1)"
       >下一页检查</ElButton
     >
@@ -261,3 +280,14 @@ function turnPage(offset: number) {
     </form>
   </section>
 </template>
+<style scoped>
+.check-list {
+  padding: 16px 20px;
+  border: 1px solid var(--desk-border);
+  background: var(--desk-paper);
+  border-radius: 18px;
+}
+.check-list h3 {
+  margin-top: 0;
+}
+</style>

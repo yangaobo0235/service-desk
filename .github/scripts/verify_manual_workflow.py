@@ -357,36 +357,70 @@ class Workflow:
             },
             ticket=True,
         )
-        room = staff.call("admin/teaching-space/add", {
-            "schoolId": a["id"], "clientActionId": key(), "roomCode": "LAB-" + self.suffix,
-            "roomKind": "COMPUTER_LAB", "roomLabel": "演示机房", "campusName": "测试校区",
-            "buildingName": "实验楼", "serviceAreaCode": "LAB", "reason": "隔离验收",
-        }, ticket=True)
+        room = staff.call(
+            "admin/teaching-space/add",
+            {
+                "schoolId": a["id"],
+                "clientActionId": key(),
+                "roomCode": "LAB-" + self.suffix,
+                "roomKind": "COMPUTER_LAB",
+                "roomLabel": "演示机房",
+                "campusName": "测试校区",
+                "buildingName": "实验楼",
+                "serviceAreaCode": "LAB",
+                "reason": "隔离验收",
+            },
+            ticket=True,
+        )
         asset = staff.call(
             "admin/device/add",
             {
                 "customerId": a["id"],
                 "productModelId": model["id"],
                 "assetCode": "TEST-" + self.suffix,
-                "clientActionId": key(), "reason": "隔离登记", "roomId": room["id"],
+                "clientActionId": key(),
+                "reason": "隔离登记",
+                "roomId": room["id"],
             },
             ticket=True,
         )
         other_staff, _, _, _ = self.account(
             "room-staff-", self.me["organizationId"], ["SERVICE_AGENT"], [b["id"]]
         )
-        other_room = other_staff.call("admin/teaching-space/add", {
-            "schoolId": b["id"], "clientActionId": key(), "roomCode": "LAB-" + self.suffix,
-            "roomKind": "COMPUTER_LAB", "roomLabel": "异校同号机房", "campusName": "测试校区",
-            "buildingName": "实验楼", "serviceAreaCode": "LAB", "reason": "隔离验收",
-        }, ticket=True)
-        move = {"id": asset["id"], "rowVersion": asset["rowVersion"], "assetCode": asset["assetCode"],
-                "clientActionId": key(), "reason": "验证跨校移位", "roomId": other_room["id"]}
+        other_room = other_staff.call(
+            "admin/teaching-space/add",
+            {
+                "schoolId": b["id"],
+                "clientActionId": key(),
+                "roomCode": "LAB-" + self.suffix,
+                "roomKind": "COMPUTER_LAB",
+                "roomLabel": "异校同号机房",
+                "campusName": "测试校区",
+                "buildingName": "实验楼",
+                "serviceAreaCode": "LAB",
+                "reason": "隔离验收",
+            },
+            ticket=True,
+        )
+        move = {
+            "id": asset["id"],
+            "rowVersion": asset["rowVersion"],
+            "assetCode": asset["assetCode"],
+            "clientActionId": key(),
+            "reason": "验证跨校移位",
+            "roomId": other_room["id"],
+        }
         staff.call("admin/device/update", move, ticket=True, code=1004)
-        other_staff.call("admin/teaching-space/retire", {
-            "id": other_room["id"], "rowVersion": other_room["rowVersion"], "clientActionId": key(),
-            "reason": "验证停用场所",
-        }, ticket=True)
+        other_staff.call(
+            "admin/teaching-space/retire",
+            {
+                "id": other_room["id"],
+                "rowVersion": other_room["rowVersion"],
+                "clientActionId": key(),
+                "reason": "验证停用场所",
+            },
+            ticket=True,
+        )
         visible = outsider.call("tickets/teaching-spaces", ticket=True)
         assert other_room["id"] not in {row["id"] for row in visible["records"]}
         self.passed_case("异校同号场所移位拒绝、停用场所退出师生列表")
@@ -399,7 +433,12 @@ class Workflow:
         assert denied["code"] == 3101, denied
         staff.call(
             "admin/device/retire",
-            {"id": asset["id"], "rowVersion": asset["rowVersion"], "clientActionId": key(), "reason": "隔离退役"},
+            {
+                "id": asset["id"],
+                "rowVersion": asset["rowVersion"],
+                "clientActionId": key(),
+                "reason": "隔离退役",
+            },
             ticket=True,
         )
         denied = customer.raw(

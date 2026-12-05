@@ -31,38 +31,46 @@ onMounted(() => load())
       <ElButton text @click="load(result?.pageNum)">重新加载</ElButton>
     </ElAlert>
     <ElSkeleton v-if="busy && !result" :rows="3" animated />
-    <article
-      v-for="row in result?.records"
-      :key="row.id"
-      class="card notice-row"
-    >
-      <div>
-        <RouterLink
-          :to="{ name: 'ticket-detail', params: { id: row.ticketId } }"
-          >{{ row.title }}</RouterLink
-        ><small class="subtle">{{
-          new Date(row.createdAt).toLocaleString('zh-CN', {
-            timeZone: 'Asia/Shanghai',
-          })
-        }}</small>
-      </div>
-      <ElTag v-if="row.readAt" type="info">已读</ElTag>
-      <ElButton
-        v-else
-        plain
-        type="primary"
-        :disabled="busy"
-        @click="read(row.id)"
-        >标记已读</ElButton
-      >
-    </article>
+    <div v-if="result?.records.length" class="notice-list">
+      <article v-for="row in result?.records" :key="row.id" class="notice-row">
+        <div>
+          <RouterLink
+            :to="{ name: 'ticket-detail', params: { id: row.ticketId } }"
+            >{{ row.title }}</RouterLink
+          ><small class="subtle">{{
+            new Date(row.createdAt).toLocaleString('zh-CN', {
+              timeZone: 'Asia/Shanghai',
+            })
+          }}</small>
+        </div>
+        <ElTag v-if="row.readAt" type="info">已读</ElTag>
+        <ElButton
+          v-else
+          plain
+          type="primary"
+          :disabled="busy"
+          @click="read(row.id)"
+          >标记已读</ElButton
+        >
+      </article>
+    </div>
     <p v-if="result && !result.records.length" class="card">暂无通知。</p>
     <PageControls v-if="result" :page="result" :busy="busy" @change="load" />
   </main>
 </template>
 
 <style scoped>
+.notice-list {
+  background: var(--desk-paper);
+  border: 1px solid var(--desk-border);
+  border-radius: 12px;
+  padding: 0 18px;
+}
+.notice-row + .notice-row {
+  border-top: 1px solid var(--desk-border);
+}
 .notice-row {
+  padding: 16px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

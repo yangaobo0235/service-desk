@@ -230,6 +230,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         TicketEntity ticket = readable(actor, baseMapper.selectById(id));
         TicketDetailVO result = new TicketDetailVO();
         result.setTicket(TicketViews.of(ticket));
+        if (actor.getOwnerId().equals(ticket.getRequesterId()) && ticket.getHandoverSnapshot() != null) {
+            result.setRequesterTaskId(ticket.getHandoverSnapshot().path("task_id").textValue());
+        }
         result.setEvents(eventMapper.listReadable(id, actor.getRoles().contains("CUSTOMER_USER"), 100, 0)
                 .stream().map(TicketViews::of).toList());
         return result;

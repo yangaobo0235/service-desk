@@ -2,13 +2,22 @@
 import TeachingSpaceAdmin from './TeachingSpaceAdmin.vue'
 import { newRequestId } from '../../api/http'
 import { onMounted, ref } from 'vue'
-import { ElAlert, ElButton, ElInput, ElOption, ElSelect } from 'element-plus'
+import {
+  ElAlert,
+  ElButton,
+  ElInput,
+  ElOption,
+  ElSelect,
+  ElTabPane,
+  ElTabs,
+} from 'element-plus'
 import * as api from '../../api/administration/supportApi'
 import type { Device, ProductModel } from '../../api/support/types'
 import { useAuthStore } from '../../stores/authStore'
 import { useOperation } from '../../composables/useOperation'
 const auth = useAuthStore(),
   { busy, error, run, signal } = useOperation()
+const tab = ref('rooms')
 const models = ref<ProductModel[]>([]),
   devices = ref<Device[]>([]),
   modelPage = ref(1),
@@ -182,7 +191,7 @@ function next(kind: 'model' | 'device', delta: number) {
 </script>
 <template>
   <main>
-    <h1>设备与型号</h1>
+    <h1>场所与设备</h1>
     <p v-if="!auth.has('SERVICE_AGENT')">
       型号与设备维护需要值班员角色及相应学校范围。
     </p>
@@ -191,182 +200,195 @@ function next(kind: 'model' | 'device', delta: number) {
       <div class="toolbar">
         <ElButton :loading="busy" @click="run(load)">刷新</ElButton>
       </div>
-      <TeachingSpaceAdmin />
-      <h2>型号目录</h2>
-      <div class="card table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>品牌 / 型号</th>
-              <th>类别</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in models" :key="row.id">
-              <td>{{ row.brand }} / {{ row.modelName }}</td>
-              <td>{{ row.category }}</td>
-              <td>{{ row.status }}</td>
-              <td><ElButton @click="editModel(row)">编辑</ElButton></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="toolbar">
-        <ElButton :disabled="busy || modelPage === 1" @click="next('model', -1)"
-          >上一页</ElButton
-        ><span>{{ modelTotal }} 条</span
-        ><ElButton
-          :disabled="busy || BigInt(modelPage * 100) >= BigInt(modelTotal)"
-          @click="next('model', 1)"
-          >下一页</ElButton
-        >
-      </div>
-      <form class="card" @submit.prevent="saveModel">
-        <h3>{{ selectedModel ? '更新型号' : '新增型号' }}</h3>
-        <div class="form-grid">
+      <ElTabs v-model="tab"
+        ><ElTabPane label="教学场所" name="rooms"
+          ><TeachingSpaceAdmin /></ElTabPane
+        ><ElTabPane name="models" label="设备型号" lazy>
+          <h2>型号目录</h2>
+          <div class="card table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>品牌 / 型号</th>
+                  <th>类别</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in models" :key="row.id">
+                  <td>{{ row.brand }} / {{ row.modelName }}</td>
+                  <td>{{ row.category }}</td>
+                  <td>{{ row.status }}</td>
+                  <td><ElButton @click="editModel(row)">编辑</ElButton></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="toolbar">
+            <ElButton
+              :disabled="busy || modelPage === 1"
+              @click="next('model', -1)"
+              >上一页</ElButton
+            ><span>{{ modelTotal }} 条</span
+            ><ElButton
+              :disabled="busy || BigInt(modelPage * 100) >= BigInt(modelTotal)"
+              @click="next('model', 1)"
+              >下一页</ElButton
+            >
+          </div>
+          <form class="card" @submit.prevent="saveModel">
+            <h3>{{ selectedModel ? '更新型号' : '新增型号' }}</h3>
+            <div class="form-grid">
+              <label
+                >类别<ElSelect
+                  v-model="model.category"
+                  :disabled="!!selectedModel"
+                  ><ElOption
+                    v-for="(label, value) in api.modelCategories"
+                    :key="value"
+                    :value="value"
+                    :label="label" /></ElSelect></label
+              ><label
+                >品牌<ElInput
+                  v-model="model.brand"
+                  required
+                  maxlength="100" /></label
+              ><label
+                >型号<ElInput
+                  v-model="model.modelName"
+                  required
+                  maxlength="100" /></label
+              ><label
+                >适用系统说明<ElInput
+                  v-model="model.supportedSystems"
+                  maxlength="500"
+              /></label>
+            </div>
+            <div class="toolbar">
+              <ElButton type="primary" native-type="submit" :loading="busy"
+                >确认保存</ElButton
+              ><ElButton
+                v-if="selectedModel?.status === 'ACTIVE'"
+                :disabled="busy"
+                type="danger"
+                @click="disableModel"
+                >确认停用</ElButton
+              ><ElButton @click="clearModel">新建 / 清空</ElButton>
+            </div>
+          </form> </ElTabPane
+        ><ElTabPane name="assets" label="学校资产" lazy>
+          <h2>学校资产</h2>
           <label
-            >类别<ElSelect v-model="model.category" :disabled="!!selectedModel"
-              ><ElOption
-                v-for="(label, value) in api.modelCategories"
-                :key="value"
-                :value="value"
-                :label="label" /></ElSelect></label
-          ><label
-            >品牌<ElInput
-              v-model="model.brand"
-              required
-              maxlength="100" /></label
-          ><label
-            >型号<ElInput
-              v-model="model.modelName"
-              required
-              maxlength="100" /></label
-          ><label
-            >适用系统说明<ElInput
-              v-model="model.supportedSystems"
-              maxlength="500"
-          /></label>
-        </div>
-        <div class="toolbar">
-          <ElButton type="primary" native-type="submit" :loading="busy"
-            >确认保存</ElButton
-          ><ElButton
-            v-if="selectedModel?.status === 'ACTIVE'"
-            :disabled="busy"
-            type="danger"
-            @click="disableModel"
-            >确认停用</ElButton
-          ><ElButton @click="clearModel">新建 / 清空</ElButton>
-        </div>
-      </form>
-      <h2>客户设备</h2>
-      <label
-        >筛选客户<ElSelect
-          v-model="customerId"
-          clearable
-          @clear="customerId = null"
-          @change="run(load)"
-          ><ElOption
-            v-for="id in auth.user?.customerIds"
-            :key="id"
-            :value="id"
-            :label="id" /></ElSelect
-      ></label>
-      <div class="card table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>资产编号</th>
-              <th>客户</th>
-              <th>状态</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in devices" :key="row.id">
-              <td>{{ row.assetCode }}</td>
-              <td>{{ row.customerId }}</td>
-              <td>{{ row.status === 'ACTIVE' ? '在用' : '退役' }}</td>
-              <td><ElButton @click="editDevice(row)">编辑</ElButton></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="toolbar">
-        <ElButton
-          :disabled="busy || devicePage === 1"
-          @click="next('device', -1)"
-          >上一页</ElButton
-        ><span>{{ deviceTotal }} 条</span
-        ><ElButton
-          :disabled="
-            busy || BigInt(devicePage * devicePageSize) >= BigInt(deviceTotal)
-          "
-          @click="next('device', 1)"
-          >下一页</ElButton
-        >
-      </div>
-      <form class="card" @submit.prevent="saveDevice">
-        <h3>{{ selectedDevice ? '更新设备' : '新增设备' }}</h3>
-        <label
-          >场所编号<ElInput v-model="device.roomId" maxlength="32"
-        /></label>
-        <label
-          >机位（可空）<ElInput v-model="device.stationCode" maxlength="64"
-        /></label>
-        <label
-          >变更原因<ElInput v-model="device.reason" maxlength="500"
-        /></label>
-        <div class="form-grid">
-          <label
-            >所属客户<ElSelect
-              v-model="device.customerId"
-              :disabled="!!selectedDevice"
+            >筛选学校<ElSelect
+              v-model="customerId"
+              clearable
+              @clear="customerId = null"
+              @change="run(load)"
               ><ElOption
                 v-for="id in auth.user?.customerIds"
                 :key="id"
                 :value="id"
-                :label="id" /></ElSelect></label
-          ><label
-            >型号<ElSelect
-              v-model="device.productModelId"
-              :disabled="!!selectedDevice"
-              ><ElOption
-                v-for="row in models"
-                :key="row.id"
-                :value="row.id"
-                :label="`${row.brand} ${row.modelName}`" /></ElSelect></label
-          ><label
-            >资产编号<ElInput
-              v-model="device.assetCode"
-              required
-              maxlength="100" /></label
-          ><label
-            >序列号<ElInput
-              v-model="device.serialNumber"
-              maxlength="100" /></label
-          ><label
-            >地点<ElInput v-model="device.location" maxlength="300" /></label
-          ><label
-            >服务区域代码<ElInput
-              v-model="device.serviceAreaCode"
-              maxlength="32"
-          /></label>
-        </div>
-        <div class="toolbar">
-          <ElButton type="primary" native-type="submit" :loading="busy"
-            >确认保存</ElButton
-          ><ElButton
-            v-if="selectedDevice?.status === 'ACTIVE'"
-            :disabled="busy"
-            type="danger"
-            @click="retireDevice"
-            >确认退役</ElButton
-          ><ElButton @click="clearDevice">新建 / 清空</ElButton>
-        </div>
-      </form></template
+                :label="id" /></ElSelect
+          ></label>
+          <div class="card table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>资产编号</th>
+                  <th>学校</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in devices" :key="row.id">
+                  <td>{{ row.assetCode }}</td>
+                  <td>{{ row.customerId }}</td>
+                  <td>{{ row.status === 'ACTIVE' ? '在用' : '退役' }}</td>
+                  <td><ElButton @click="editDevice(row)">编辑</ElButton></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="toolbar">
+            <ElButton
+              :disabled="busy || devicePage === 1"
+              @click="next('device', -1)"
+              >上一页</ElButton
+            ><span>{{ deviceTotal }} 条</span
+            ><ElButton
+              :disabled="
+                busy ||
+                BigInt(devicePage * devicePageSize) >= BigInt(deviceTotal)
+              "
+              @click="next('device', 1)"
+              >下一页</ElButton
+            >
+          </div>
+          <form class="card" @submit.prevent="saveDevice">
+            <h3>{{ selectedDevice ? '更新设备' : '新增设备' }}</h3>
+            <label
+              >场所编号<ElInput v-model="device.roomId" maxlength="32"
+            /></label>
+            <label
+              >机位（可空）<ElInput v-model="device.stationCode" maxlength="64"
+            /></label>
+            <label
+              >变更原因<ElInput v-model="device.reason" maxlength="500"
+            /></label>
+            <div class="form-grid">
+              <label
+                >所属学校<ElSelect
+                  v-model="device.customerId"
+                  :disabled="!!selectedDevice"
+                  ><ElOption
+                    v-for="id in auth.user?.customerIds"
+                    :key="id"
+                    :value="id"
+                    :label="id" /></ElSelect></label
+              ><label
+                >型号<ElSelect
+                  v-model="device.productModelId"
+                  :disabled="!!selectedDevice"
+                  ><ElOption
+                    v-for="row in models"
+                    :key="row.id"
+                    :value="row.id"
+                    :label="`${row.brand} ${row.modelName}`" /></ElSelect></label
+              ><label
+                >资产编号<ElInput
+                  v-model="device.assetCode"
+                  required
+                  maxlength="100" /></label
+              ><label
+                >序列号<ElInput
+                  v-model="device.serialNumber"
+                  maxlength="100" /></label
+              ><label
+                >地点<ElInput
+                  v-model="device.location"
+                  maxlength="300" /></label
+              ><label
+                >服务区域代码<ElInput
+                  v-model="device.serviceAreaCode"
+                  maxlength="32"
+              /></label>
+            </div>
+            <div class="toolbar">
+              <ElButton type="primary" native-type="submit" :loading="busy"
+                >确认保存</ElButton
+              ><ElButton
+                v-if="selectedDevice?.status === 'ACTIVE'"
+                :disabled="busy"
+                type="danger"
+                @click="retireDevice"
+                >确认退役</ElButton
+              ><ElButton @click="clearDevice">新建 / 清空</ElButton>
+            </div>
+          </form></ElTabPane
+        ></ElTabs
+      ></template
     >
   </main>
 </template>

@@ -24,6 +24,16 @@ const initial = readTicketQueue(route.query, auth.has('TECHNICIAN'))
 const filters = reactive(initial.filters)
 const applied = shallowRef({ ...filters })
 const result = ref<Awaited<ReturnType<typeof listTickets>> | null>(null)
+const personalQueues = [
+  { label: '全部', status: '' },
+  { label: '待我补充', status: 'WAITING_CUSTOMER' },
+  { label: '待我确认', status: 'RESOLVED' },
+  { label: '跟进中', status: 'PROCESSING' },
+] as const
+function selectQueue(status: (typeof personalQueues)[number]['status']) {
+  filters.status = status
+  load(1, { ...filters })
+}
 const detailQuery = computed(() => ({
   ...ticketQueueQuery(applied.value, result.value?.pageNum ?? 1),
   from: props.assigned ? 'assigned' : undefined,
@@ -61,7 +71,7 @@ onMounted(() => load(initial.page))
               ? '我的处理'
               : auth.has('CUSTOMER_USER')
                 ? '我的工单'
-                : '工单中心'
+                : '值班队列'
           }}
         </h1>
         <p class="subtle">
@@ -79,6 +89,20 @@ onMounted(() => load(initial.page))
         >直接报修</RouterLink
       >
     </div>
+    <nav
+      v-if="auth.has('CUSTOMER_USER')"
+      class="personal-queues"
+      aria-label="我的工单待办"
+    >
+      <ElButton
+        v-for="item in personalQueues"
+        :key="item.status"
+        :aria-pressed="applied.status === item.status"
+        :disabled="busy"
+        @click="selectQueue(item.status)"
+        >{{ item.label }}</ElButton
+      >
+    </nav>
     <form class="toolbar query-bar" @submit.prevent="load(1, { ...filters })">
       <ElSelect
         v-model="filters.status"
@@ -125,6 +149,18 @@ onMounted(() => load(initial.page))
 </template>
 
 <style scoped>
+.personal-queues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.personal-queues :deep(.el-button) {
+  margin: 0;
+}
+.personal-queues [aria-pressed='true'] {
+  background: var(--desk-accent-soft);
+  color: var(--desk-accent-text);
+}
 .ticket-results {
   padding: 0;
 }

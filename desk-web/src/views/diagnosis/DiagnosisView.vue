@@ -1,21 +1,28 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
-import { useAuthStore } from '../../stores/authStore'
+import { useRoute } from 'vue-router'
 import { useIntakeStore } from '../../stores/intakeStore'
+import { useAuthStore } from '../../stores/authStore'
 import DiagnosisPanel from './DiagnosisPanel.vue'
 
-const auth = useAuthStore()
-const description = useIntakeStore().take(auth.user?.ownerId, 'diagnosis')
+const description = useIntakeStore().take(
+  useAuthStore().user?.ownerId,
+  'diagnosis',
+)
+const route = useRoute()
+const room = route.query.roomId
+const initialRoom =
+  typeof room === 'string' && /^[0-9a-f]{32}$/.test(room) ? room : undefined
 </script>
 <template>
-  <main class="page">
-    <div class="page-heading">
-      <div>
-        <h1>咨询与排查</h1>
-        <p>发起新排查，或继续上次的会话和诊断任务。</p>
-      </div>
-      <RouterLink :to="{ name: 'report' }">直接报修</RouterLink>
-    </div>
-    <DiagnosisPanel :initial-description="description" />
+  <main class="teaching-assistant">
+    <DiagnosisPanel
+      :initial-room="initialRoom"
+      :initial-message="description"
+    />
   </main>
 </template>
+<style scoped>
+.teaching-assistant {
+  max-width: 790px;
+}
+</style>

@@ -522,272 +522,282 @@ function pageNumNext() {
             required /></label
         ><label
           >受众<ElSelect v-model="seriesForm.audience"
-            ><ElOption value="CUSTOMER" label="客户可读" /><ElOption
+            ><ElOption value="CUSTOMER" label="学校师生可读" /><ElOption
               value="SERVICE_STAFF"
               label="仅服务人员" /></ElSelect></label
         ><ElButton native-type="submit" :loading="busy">登记系列</ElButton>
       </form>
     </details>
-    <section class="panel">
-      <h2>资料与修订</h2>
-      <label
-        >资料系列<ElSelect
-          v-model="seriesId"
-          clearable
-          :disabled="!!uploadPending"
-          @change="pageNumReset"
-          ><ElOption
-            v-for="row in seriesRows"
-            :key="row.id"
-            :value="row.id"
-            :label="`${row.sourceOrganization} · ${row.sourceCode} · ${row.audience}`" /></ElSelect></label
-      ><ElButton
-        v-if="BigInt(seriesRows.length) < BigInt(seriesTotal)"
-        :disabled="busy"
-        @click="moreSeries"
-        >更多系列</ElButton
-      ><ElButton
-        :disabled="busy || !!uploadPending || !!indexPending"
-        @click="newRevision"
-        >上传新修订</ElButton
-      >
-      <ul>
-        <li v-for="row in docs" :key="row.id">
-          <ElButton
-            link
-            :disabled="busy || !!uploadPending || !!indexPending"
-            @click="select(row.id)"
-            >{{ row.title }} · 修订 {{ row.revisionNumber }} ·
-            {{ row.publicationStatus }}</ElButton
-          >
-        </li>
-      </ul>
-      <ElButton :disabled="pageNum === 1 || busy" @click="pageNumPrevious"
-        >上一页</ElButton
-      ><ElButton
-        :disabled="BigInt(pageNum * 10) >= BigInt(total) || busy"
-        @click="pageNumNext"
-        >下一页</ElButton
-      >
-    </section>
-    <section class="panel">
-      <h2>
-        {{
-          selected
-            ? `修订 ${selected.revisionNumber} · ${selected.publicationStatus}`
-            : '新原件修订'
-        }}
-      </h2>
-      <label
-        >标题<ElInput
-          v-model="metadata.title"
-          maxlength="255"
-          :disabled="frozen" /></label
-      ><label
-        >来源链接说明<ElInput
-          :model-value="metadata.sourceUrl ?? ''"
-          :disabled="frozen"
-          @update:model-value="metadata.sourceUrl = $event || null" /></label
-      ><label
-        >来源与使用依据复核记录<ElInput
-          :model-value="metadata.sourceReviewNote ?? ''"
-          type="textarea"
-          maxlength="1000"
-          :disabled="frozen"
-          @update:model-value="
-            metadata.sourceReviewNote = $event || null
-          " /></label
-      ><label
-        >原件修订标识<ElInput
-          :model-value="metadata.revisionLabel ?? ''"
-          maxlength="100"
-          :disabled="frozen"
-          @update:model-value="
-            metadata.revisionLabel = $event || null
-          " /></label
-      ><label
-        >适用说明<ElInput
-          :model-value="metadata.applicabilityNote ?? ''"
-          maxlength="500"
-          :disabled="frozen"
-          @update:model-value="metadata.applicabilityNote = $event || null"
-      /></label>
-      <RuleEditor v-model="metadata.rules" :disabled="frozen" />
-      <ProcedureEditor
-        v-model="procedureDefinition"
-        :format="selected?.contentFormat ?? format"
-        :disabled="frozen || !!selected"
-      />
-      <template v-if="selected?.procedureDefinition">
-        <p>
-          规程校验：{{
-            selected.procedureSha256 === selected.procedureReviewSha256
-              ? '已通过'
-              : '待校验'
-          }}
-        </p>
-        <ElButton
-          v-if="selected.publicationStatus === 'DRAFT'"
-          :disabled="busy"
-          @click="validateSelectedProcedure"
-          >{{
-            procedurePending ? '沿原动作重试校验' : '核对并校验规程'
-          }}</ElButton
-        >
-      </template>
-      <template v-if="!selected"
-        ><label
-          >原件格式<ElSelect v-model="format" :disabled="!!uploadPending"
-            ><ElOption
-              value="MARKDOWN"
-              label="UTF-8 Markdown，至多1MiB" /><ElOption
-              value="PDF"
-              label="PDF，至多20MiB" /></ElSelect></label
-        ><label v-if="format === 'MARKDOWN'"
-          ><input
-            v-model="useEditor"
-            type="checkbox"
+    <div class="knowledge-workbench">
+      <section class="card">
+        <h2>资料与修订</h2>
+        <label
+          >资料系列<ElSelect
+            v-model="seriesId"
+            clearable
             :disabled="!!uploadPending"
-          />使用文本编辑器</label
-        ><ElInput
-          v-if="format === 'MARKDOWN' && useEditor"
-          v-model="markdown"
-          type="textarea"
-          :rows="10"
-          :disabled="!!uploadPending"
-          placeholder="填写前置、检查、反馈分支、风险与停止条件。禁止原始HTML和远程图片。"
-        /><input
-          v-else
-          type="file"
-          accept=".pdf,.md,.markdown"
-          :disabled="!!uploadPending"
-          @change="chooseFile"
-        /><ElButton :loading="busy" @click="upload">{{
-          uploadPending ? '沿原上传键重试' : '校验并上传原件'
-        }}</ElButton
-        ><ElButton v-if="uploadPending" :disabled="busy" @click="checkUpload"
-          >核对原上传回执</ElButton
-        ></template
-      >
-      <template v-else
-        ><p v-if="selectedSeries">
-          来源：{{ selectedSeries.sourceOrganization }} ·
-          {{ selectedSeries.sourceCode }} · {{ selectedSeries.languageCode }} ·
-          {{ selectedSeries.audience }}
-        </p>
-        <p>
-          原件 {{ selected.originalFileName }} ·
-          {{ selected.fileSizeBytes }} 字节 · 文档版本 {{ selected.rowVersion }}
-        </p>
-        <a :href="`/api/v1/admin/document/${selected.id}/file`"
-          >读取精确原件版本</a
+            @change="pageNumReset"
+            ><ElOption
+              v-for="row in seriesRows"
+              :key="row.id"
+              :value="row.id"
+              :label="`${row.sourceOrganization} · ${row.sourceCode} · ${row.audience}`" /></ElSelect></label
         ><ElButton
-          v-if="selected.publicationStatus === 'DRAFT'"
+          v-if="BigInt(seriesRows.length) < BigInt(seriesTotal)"
           :disabled="busy"
-          @click="save"
-          >保存草稿规则与元数据</ElButton
-        >
-        <div v-if="selected.publicationStatus === 'DRAFT'">
-          <label v-if="selected.contentFormat === 'PDF'">
-            PDF 解析方式
-            <ElSelect v-model="parserTier" :disabled="busy || !!indexPending">
-              <ElOption label="快速解析（普通文字资料）" value="flash" />
-              <ElOption label="基础解析" value="basic" />
-            </ElSelect>
-          </label>
-          <ElButton
-            :disabled="busy || (!canIndex && !indexPending)"
-            @click="index"
-            >{{ indexPending ? '沿原索引请求重试' : '创建索引尝试' }}</ElButton
-          ><ElButton :disabled="busy" @click="checkIndex"
-            >核对原任务状态</ElButton
-          ><ElButton
-            v-if="selected.currentJobId"
-            :disabled="busy"
-            @click="cancel"
-            >请求取消当前索引</ElButton
-          ><ElButton :disabled="busy" @click="publication('publish')"
-            >核验并发布</ElButton
-          ><label
-            >替换的当前修订 ID<ElSelect v-model="predecessor"
-              ><ElOption
-                v-for="row in docs.filter((row) =>
-                  ['PUBLISHED', 'DISABLED', 'WITHDRAWN'].includes(
-                    row.publicationStatus,
-                  ),
-                )"
-                :key="row.id"
-                :value="row.id"
-                :label="`${row.title} · 修订 ${row.revisionNumber}`" /></ElSelect></label
-          ><ElButton
-            :disabled="busy || !predecessor"
-            @click="publication('replace')"
-            >核验并替换当前修订</ElButton
-          ><ElButton :disabled="busy" @click="remove">删除已收敛草稿</ElButton>
-        </div>
-        <ElButton
-          v-if="selected.publicationStatus === 'PUBLISHED'"
-          :disabled="busy"
-          @click="publication('disable')"
-          >停用</ElButton
+          @click="moreSeries"
+          >更多系列</ElButton
         ><ElButton
-          v-if="
-            selected.publicationStatus === 'DISABLED' &&
-            selected.accessStatus === 'ALLOWED'
-          "
-          :disabled="busy"
-          @click="publication('restore')"
-          >重新核验并恢复</ElButton
+          :disabled="busy || !!uploadPending || !!indexPending"
+          @click="newRevision"
+          >上传新修订</ElButton
         >
-        <p>
-          访问状态：{{
-            selected.accessStatus === 'ALLOWED' ? '允许授权读取' : '已撤销访问'
+        <ul>
+          <li v-for="row in docs" :key="row.id">
+            <ElButton
+              link
+              :disabled="busy || !!uploadPending || !!indexPending"
+              @click="select(row.id)"
+              >{{ row.title }} · 修订 {{ row.revisionNumber }} ·
+              {{ row.publicationStatus }}</ElButton
+            >
+          </li>
+        </ul>
+        <ElButton :disabled="pageNum === 1 || busy" @click="pageNumPrevious"
+          >上一页</ElButton
+        ><ElButton
+          :disabled="BigInt(pageNum * 10) >= BigInt(total) || busy"
+          @click="pageNumNext"
+          >下一页</ElButton
+        >
+      </section>
+      <section class="card">
+        <h2>
+          {{
+            selected
+              ? `修订 ${selected.revisionNumber} · ${selected.publicationStatus}`
+              : '新原件修订'
           }}
-        </p>
-        <p v-if="selected.accessReason">
-          访问变更依据：{{ selected.accessReason }}
-        </p>
-        <ElAlert
-          v-if="selected.withdrawalReason"
-          type="warning"
-          :closable="false"
-          :title="`风险撤回：${selected.withdrawalReason}`"
+        </h2>
+        <label
+          >标题<ElInput
+            v-model="metadata.title"
+            maxlength="255"
+            :disabled="frozen" /></label
+        ><label
+          >来源链接说明<ElInput
+            :model-value="metadata.sourceUrl ?? ''"
+            :disabled="frozen"
+            @update:model-value="metadata.sourceUrl = $event || null" /></label
+        ><label
+          >来源与使用依据复核记录<ElInput
+            :model-value="metadata.sourceReviewNote ?? ''"
+            type="textarea"
+            maxlength="1000"
+            :disabled="frozen"
+            @update:model-value="
+              metadata.sourceReviewNote = $event || null
+            " /></label
+        ><label
+          >原件修订标识<ElInput
+            :model-value="metadata.revisionLabel ?? ''"
+            maxlength="100"
+            :disabled="frozen"
+            @update:model-value="
+              metadata.revisionLabel = $event || null
+            " /></label
+        ><label
+          >适用说明<ElInput
+            :model-value="metadata.applicabilityNote ?? ''"
+            maxlength="500"
+            :disabled="frozen"
+            @update:model-value="metadata.applicabilityNote = $event || null"
+        /></label>
+        <RuleEditor v-model="metadata.rules" :disabled="frozen" />
+        <ProcedureEditor
+          v-model="procedureDefinition"
+          :format="selected?.contentFormat ?? format"
+          :disabled="frozen || !!selected"
         />
-        <template
-          v-if="selected.publicationStatus !== 'DELETED' && !safetyPending"
-        >
-          <label
-            >安全动作依据<ElInput
-              v-model="safetyReason"
-              type="textarea"
-              :maxlength="1000"
-              :disabled="busy"
-          /></label>
+        <template v-if="selected?.procedureDefinition">
+          <p>
+            规程校验：{{
+              selected.procedureSha256 === selected.procedureReviewSha256
+                ? '已通过'
+                : '待校验'
+            }}
+          </p>
           <ElButton
-            v-if="
-              ['PUBLISHED', 'DISABLED', 'RETIRED'].includes(
-                selected.publicationStatus,
-              )
-            "
-            :disabled="busy || !safetyReason.trim()"
-            @click="safety('withdraw')"
-            >风险撤回</ElButton
-          >
-          <ElButton
-            v-if="selected.accessStatus === 'ALLOWED'"
-            :disabled="busy || !safetyReason.trim()"
-            @click="safety('revoke-access')"
-            >撤销访问</ElButton
-          >
-          <ElButton
-            v-else
-            :disabled="busy || !safetyReason.trim()"
-            @click="safety('restore-access')"
-            >仅恢复访问</ElButton
+            v-if="selected.publicationStatus === 'DRAFT'"
+            :disabled="busy"
+            @click="validateSelectedProcedure"
+            >{{
+              procedurePending ? '沿原动作重试校验' : '核对并校验规程'
+            }}</ElButton
           >
         </template>
-      </template>
-    </section>
+        <template v-if="!selected"
+          ><label
+            >原件格式<ElSelect v-model="format" :disabled="!!uploadPending"
+              ><ElOption
+                value="MARKDOWN"
+                label="UTF-8 Markdown，至多1MiB" /><ElOption
+                value="PDF"
+                label="PDF，至多20MiB" /></ElSelect></label
+          ><label v-if="format === 'MARKDOWN'"
+            ><input
+              v-model="useEditor"
+              type="checkbox"
+              :disabled="!!uploadPending"
+            />使用文本编辑器</label
+          ><ElInput
+            v-if="format === 'MARKDOWN' && useEditor"
+            v-model="markdown"
+            type="textarea"
+            :rows="10"
+            :disabled="!!uploadPending"
+            placeholder="填写前置、检查、反馈分支、风险与停止条件。禁止原始HTML和远程图片。"
+          /><input
+            v-else
+            type="file"
+            accept=".pdf,.md,.markdown"
+            :disabled="!!uploadPending"
+            @change="chooseFile"
+          /><ElButton :loading="busy" @click="upload">{{
+            uploadPending ? '沿原上传键重试' : '校验并上传原件'
+          }}</ElButton
+          ><ElButton v-if="uploadPending" :disabled="busy" @click="checkUpload"
+            >核对原上传回执</ElButton
+          ></template
+        >
+        <template v-else
+          ><p v-if="selectedSeries">
+            来源：{{ selectedSeries.sourceOrganization }} ·
+            {{ selectedSeries.sourceCode }} ·
+            {{ selectedSeries.languageCode }} ·
+            {{ selectedSeries.audience }}
+          </p>
+          <p>
+            原件 {{ selected.originalFileName }} ·
+            {{ selected.fileSizeBytes }} 字节 · 文档版本
+            {{ selected.rowVersion }}
+          </p>
+          <a :href="`/api/v1/admin/document/${selected.id}/file`"
+            >读取精确原件版本</a
+          ><ElButton
+            v-if="selected.publicationStatus === 'DRAFT'"
+            :disabled="busy"
+            @click="save"
+            >保存草稿规则与元数据</ElButton
+          >
+          <div v-if="selected.publicationStatus === 'DRAFT'">
+            <label v-if="selected.contentFormat === 'PDF'">
+              PDF 解析方式
+              <ElSelect v-model="parserTier" :disabled="busy || !!indexPending">
+                <ElOption label="快速解析（普通文字资料）" value="flash" />
+                <ElOption label="基础解析" value="basic" />
+              </ElSelect>
+            </label>
+            <ElButton
+              :disabled="busy || (!canIndex && !indexPending)"
+              @click="index"
+              >{{
+                indexPending ? '沿原索引请求重试' : '创建索引尝试'
+              }}</ElButton
+            ><ElButton :disabled="busy" @click="checkIndex"
+              >核对原任务状态</ElButton
+            ><ElButton
+              v-if="selected.currentJobId"
+              :disabled="busy"
+              @click="cancel"
+              >请求取消当前索引</ElButton
+            ><ElButton :disabled="busy" @click="publication('publish')"
+              >核验并发布</ElButton
+            ><label
+              >替换的当前修订 ID<ElSelect v-model="predecessor"
+                ><ElOption
+                  v-for="row in docs.filter((row) =>
+                    ['PUBLISHED', 'DISABLED', 'WITHDRAWN'].includes(
+                      row.publicationStatus,
+                    ),
+                  )"
+                  :key="row.id"
+                  :value="row.id"
+                  :label="`${row.title} · 修订 ${row.revisionNumber}`" /></ElSelect></label
+            ><ElButton
+              :disabled="busy || !predecessor"
+              @click="publication('replace')"
+              >核验并替换当前修订</ElButton
+            ><ElButton :disabled="busy" @click="remove"
+              >删除已收敛草稿</ElButton
+            >
+          </div>
+          <ElButton
+            v-if="selected.publicationStatus === 'PUBLISHED'"
+            :disabled="busy"
+            @click="publication('disable')"
+            >停用</ElButton
+          ><ElButton
+            v-if="
+              selected.publicationStatus === 'DISABLED' &&
+              selected.accessStatus === 'ALLOWED'
+            "
+            :disabled="busy"
+            @click="publication('restore')"
+            >重新核验并恢复</ElButton
+          >
+          <p>
+            访问状态：{{
+              selected.accessStatus === 'ALLOWED'
+                ? '允许授权读取'
+                : '已撤销访问'
+            }}
+          </p>
+          <p v-if="selected.accessReason">
+            访问变更依据：{{ selected.accessReason }}
+          </p>
+          <ElAlert
+            v-if="selected.withdrawalReason"
+            type="warning"
+            :closable="false"
+            :title="`风险撤回：${selected.withdrawalReason}`"
+          />
+          <template
+            v-if="selected.publicationStatus !== 'DELETED' && !safetyPending"
+          >
+            <label
+              >安全动作依据<ElInput
+                v-model="safetyReason"
+                type="textarea"
+                :maxlength="1000"
+                :disabled="busy"
+            /></label>
+            <ElButton
+              v-if="
+                ['PUBLISHED', 'DISABLED', 'RETIRED'].includes(
+                  selected.publicationStatus,
+                )
+              "
+              :disabled="busy || !safetyReason.trim()"
+              @click="safety('withdraw')"
+              >风险撤回</ElButton
+            >
+            <ElButton
+              v-if="selected.accessStatus === 'ALLOWED'"
+              :disabled="busy || !safetyReason.trim()"
+              @click="safety('revoke-access')"
+              >撤销访问</ElButton
+            >
+            <ElButton
+              v-else
+              :disabled="busy || !safetyReason.trim()"
+              @click="safety('restore-access')"
+              >仅恢复访问</ElButton
+            >
+          </template>
+        </template>
+      </section>
+    </div>
     <section v-if="safetyPending" class="panel" aria-live="polite">
       <ElAlert
         type="warning"
@@ -806,3 +816,20 @@ function pageNumNext() {
     />
   </main>
 </template>
+
+<style scoped>
+.knowledge-workbench {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.knowledge-workbench > .card {
+  margin: 12px 0;
+}
+@media (max-width: 900px) {
+  .knowledge-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

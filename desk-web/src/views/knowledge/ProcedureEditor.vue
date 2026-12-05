@@ -188,7 +188,7 @@ function remove(key: string) {
             multiple
             :disabled="disabled"
             @update:model-value="edit(check.checkKey, { roles: $event })"
-            ><ElOption label="客户" value="CUSTOMER" /><ElOption
+            ><ElOption label="师生" value="CUSTOMER" /><ElOption
               label="技术人员"
               value="TECHNICIAN" /></ElSelect
         ></label>

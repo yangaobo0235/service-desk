@@ -100,6 +100,7 @@ describe('工作台身份入口', () => {
       'knowledge-audit',
       'identity-admin',
       'identity-audit',
+      'evaluation',
     ]) {
       await router.push({ name })
       expect(router.currentRoute.value.name).toBe(name)
@@ -115,8 +116,10 @@ describe('工作台身份入口', () => {
       await router.push({ name })
       expect(router.currentRoute.value.name).toBe(name)
     }
-    await router.push({ name: 'support-admin' })
-    expect(router.currentRoute.value.name).toBe('home')
+    for (const name of ['home', 'support-admin', 'evaluation']) {
+      await router.push({ name })
+      expect(router.currentRoute.value.name).toBe('diagnosis')
+    }
   })
 
   it('首次改密优先于工作台权限', async () => {

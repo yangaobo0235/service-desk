@@ -4,6 +4,11 @@ import {
   changeAttachment,
   uploadAttachment,
 } from '../../src/api/attachment/attachmentApi'
+import {
+  decodeDialogue,
+  dialogueFileName,
+  listDialogues,
+} from '../../src/api/attachment/dialogueApi'
 import { attachment } from '../../src/api/attachment/types'
 
 /** 附件协议不把就绪等同授权，重试保留原键、原版本及确认正文。 @author yangaobo */
@@ -37,6 +42,57 @@ describe('附件确认与上传回执', () => {
       { headers: { 'Content-Type': 'application/json' } },
     )
   }
+  it('共享摘录保留对话顺序和来源，未声明角色及空白正文不能显示', () => {
+    const messages = [
+      { speaker: 'REQUESTER', text: '在哪一间教室？' },
+      { speaker: 'SUPPORT', text: '请核对门牌。' },
+    ]
+    const doc = {
+      format: 'service-desk.dialogue.v1',
+      source: 'SIMULATION',
+      messages,
+    }
+    expect(decodeDialogue(doc)).toEqual({ source: 'SIMULATION', messages })
+    expect(() =>
+      decodeDialogue({
+        ...doc,
+        messages: [{ speaker: 'SYSTEM', text: '示例' }],
+      }),
+    ).toThrow()
+    expect(() =>
+      decodeDialogue({ ...doc, messages: [{ speaker: 'SUPPORT', text: ' ' }] }),
+    ).toThrow()
+  })
+  it('跳过内部记录、已删除和普通附件，读取下一页公开沟通原件', async () => {
+    const archive = {
+      ...value,
+      originalFileName: dialogueFileName,
+      contentFormat: 'JSON',
+    }
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        respond({
+          records: [value, { ...archive, visibility: 'INTERNAL' }],
+          total: '4',
+          pageNum: 1,
+          pageSize: 2,
+        }),
+      )
+      .mockResolvedValueOnce(
+        respond({
+          records: [{ ...archive, status: 'DELETED' }, archive],
+          total: '4',
+          pageNum: 2,
+          pageSize: 2,
+        }),
+      )
+    vi.stubGlobal('fetch', fetch)
+    expect(
+      await listDialogues(value.ticketId, new AbortController().signal),
+    ).toEqual([archive])
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
   it('就绪原件仍须人工确认，缺失授权字段不能默认允许', () => {
     expect(attachment(value).aiUseAllowed).toBe(false)
     expect(() => attachment({ ...value, aiUseAllowed: undefined })).toThrow()

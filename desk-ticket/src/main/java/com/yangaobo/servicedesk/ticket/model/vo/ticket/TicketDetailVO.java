@@ -27,6 +27,9 @@ public class TicketDetailVO implements Serializable {
     @Schema(description = "当前授权工单详情。")
     private TicketVO ticket;
 
+    /** 随单建档的原诊断任务，仅报修人本人可见。 */
+    private String requesterTaskId;
+
     /**
      * 首批授权时间线，更多事件按分页读取。
      */

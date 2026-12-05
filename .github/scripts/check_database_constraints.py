@@ -38,6 +38,7 @@ def verify_constraints(connection: dict) -> int:
     }
     try:
         with db.cursor() as cursor:
+            cursor.execute("SET time_zone = '+00:00'")
 
             def insert(table: str, values: dict) -> None:
                 """只插入代码内固定表与字段，动态值使用绑定参数。"""
@@ -88,14 +89,24 @@ def verify_constraints(connection: dict) -> int:
                 3819,
             )
             room = {
-                "id": ids["room"], "school_id": ids["customer"], "room_code": "LAB-01",
-                "room_kind": "COMPUTER_LAB", "room_label": "实验机房", "campus_name": "测试校区",
-                "building_name": "实验楼", "service_area_code": "LAB", "created_by": ids["actor"],
-                "updated_by": ids["actor"], "created_at": "2026-01-01", "updated_at": "2026-01-01",
+                "id": ids["room"],
+                "school_id": ids["customer"],
+                "room_code": "LAB-01",
+                "room_kind": "COMPUTER_LAB",
+                "room_label": "实验机房",
+                "campus_name": "测试校区",
+                "building_name": "实验楼",
+                "service_area_code": "LAB",
+                "created_by": ids["actor"],
+                "updated_by": ids["actor"],
+                "created_at": "2026-01-01",
+                "updated_at": "2026-01-01",
             }
             insert("it_teaching_space", room)
             rejects(lambda: insert("it_teaching_space", room | {"id": "f" * 32}), 1062)
-            rejects(lambda: cursor.execute("UPDATE it_teaching_space SET room_kind='UNKNOWN'"), 3819)
+            rejects(
+                lambda: cursor.execute("UPDATE it_teaching_space SET room_kind='UNKNOWN'"), 3819
+            )
             ticket = {
                 "id": ids["ticket"],
                 "ticket_no": "CI-1",
@@ -129,12 +140,19 @@ def verify_constraints(connection: dict) -> int:
             )
             rejects(lambda: cursor.execute("UPDATE sd_ticket SET room_id=NULL"), 3819)
             event = {
-                "id": "e" * 32, "room_id": ids["room"], "actor_id": ids["actor"],
-                "event_type": "ROOM_CREATED", "client_action_id": "e" * 32,
-                "request_hash": "e" * 64, "details": version,
+                "id": "e" * 32,
+                "room_id": ids["room"],
+                "actor_id": ids["actor"],
+                "event_type": "ROOM_CREATED",
+                "client_action_id": "e" * 32,
+                "request_hash": "e" * 64,
+                "details": version,
             }
             rejects(lambda: insert("it_catalog_event", event | {"room_id": "f" * 32}), 1452)
-            rejects(lambda: insert("it_catalog_event", event | {"service_item_id": ids["service"]}), 3819)
+            rejects(
+                lambda: insert("it_catalog_event", event | {"service_item_id": ids["service"]}),
+                3819,
+            )
 
             db.select_db("desk_ai_ci")
             conversation = {

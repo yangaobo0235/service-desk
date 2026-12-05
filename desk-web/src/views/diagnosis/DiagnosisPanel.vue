@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
+import { useIntakeStore } from '../../stores/intakeStore'
+import RunFeedback from './RunFeedback.vue'
+import ServiceMark from '../../components/ServiceMark.vue'
+import ChatTranscript from './ChatTranscript.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
+  ElDrawer,
   ElAlert,
   ElButton,
   ElInput,
@@ -27,11 +33,7 @@ import {
   type Run,
   type RunCalls,
 } from '../../api/diagnosis/runApi'
-import {
-  putFeedback,
-  getFeedback,
-  type Feedback,
-} from '../../api/diagnosis/feedbackApi'
+
 import type {
   ConversationInput,
   FactInput,
@@ -44,6 +46,7 @@ import {
   listServices,
   listDevices,
   listRooms,
+  servicesForRoom,
 } from '../../api/support/supportApi'
 import {
   blankContext,
@@ -51,7 +54,6 @@ import {
   type Device,
 } from '../../api/support/types'
 import type { Ticket } from '../../api/ticket/types'
-import { originalLink } from '../../api/knowledge/knowledgeApi'
 import { ApiError, newRequestId } from '../../api/http'
 import { useAuthStore } from '../../stores/authStore'
 import { useOperation } from '../../composables/useOperation'
@@ -74,10 +76,22 @@ import { useActionDraft } from './useActionDraft'
 import SupportContextFields from '../support/SupportContextFields.vue'
 
 /** 本人私有会话；断流查询原运行，建议必须人工编辑确认后进入正式工单。 @author yangaobo */
-const props = defineProps<{ ticket?: Ticket; initialDescription?: string }>()
+const props = defineProps<{
+  ticket?: Ticket
+  initialRoom?: string
+  initialMessage?: string
+}>()
 const emit = defineEmits<{ changed: [] }>()
 const calls = ref<RunCalls | null>(null)
+const router = useRouter()
+const intake = useIntakeStore()
+const composer = ref<InstanceType<typeof ElInput>>()
+const topics = ['网络连不上', '外接电脑没有画面', '课程软件打不开']
+const firstMessage = ref('')
+const acceptedConversation = ref<Conversation | null>(null)
+const choosingRoom = ref(false)
 const historyOpen = ref(false)
+const drawer = ref<'history' | 'details' | null>(null)
 const auth = useAuthStore(),
   { run, busy, error, signal } = useOperation()
 const selectedMode = ref<'CUSTOMER_SELF_SERVICE' | 'CONSULT'>(
@@ -90,7 +104,7 @@ const task = ref<DiagnosisTask | null>(null),
   tasks = ref<DiagnosisTask[]>([]),
   taskPage = ref(1),
   taskTotal = ref('0'),
-  goal = ref(props.initialDescription ?? ''),
+  goal = ref(''),
   closeReason = ref('')
 const savedMessageId = ref<string | null>(null)
 const messages = ref<Awaited<ReturnType<typeof listMessages>>['records']>([]),
@@ -99,7 +113,7 @@ const messages = ref<Awaited<ReturnType<typeof listMessages>>['records']>([]),
 const pendingCreate = ref<{
   conversation: ConversationInput
   task: TaskInput | null
-  conversationId: string | null
+  acceptedTaskId: string | null
 } | null>(null)
 const pendingTask = ref<{ conversationId: string; form: TaskInput } | null>(
   null,
@@ -153,14 +167,25 @@ const services = ref<EntitledService[]>([]),
 const rooms = ref<Awaited<ReturnType<typeof listRooms>>['records']>([])
 const roomPage = ref(1),
   roomTotal = ref('0'),
-  roomId = ref<string | null>(null)
+  roomId = ref<string | null>(props.initialRoom ?? null)
 const serviceItemId = ref(''),
   deviceId = ref<string | null>(null),
-  title = ref(
-    props.initialDescription?.split(/\r?\n/, 1)[0]?.slice(0, 100) ?? '',
-  ),
   context = ref(blankContext()),
-  question = ref('')
+  question = ref(props.initialMessage ?? '')
+const availableServices = computed(() =>
+  servicesForRoom(
+    services.value,
+    rooms.value.find((room) => room.id === roomId.value),
+  ),
+)
+watch(availableServices, (options) => {
+  if (
+    !conversation.value &&
+    services.value.some(({ item }) => item.id === serviceItemId.value) &&
+    !options.some(({ item }) => item.id === serviceItemId.value)
+  )
+    serviceItemId.value = ''
+})
 const pending = ref<{ conversationId: string; form: RunInput } | null>(null)
 const factAction = ref<'ASSERT' | 'CORRECT' | 'RETRACT'>('ASSERT'),
   factKind = ref<'OBSERVATION' | 'ACTION_REPORT'>('OBSERVATION'),
@@ -168,17 +193,8 @@ const factAction = ref<'ASSERT' | 'CORRECT' | 'RETRACT'>('ASSERT'),
   statement = ref(''),
   reportedConditions = ref<SafetyCondition[]>([]),
   confirmed = ref<string[]>([])
-const feedback = ref<Feedback | null>(null),
-  feedbackComment = ref(''),
-  notice = ref(''),
+const notice = ref(''),
   newName = ref('')
-const feedbackAdoption = ref<Feedback['adoption']>('NOT_USED')
-const feedbackCategory = ref<NonNullable<Feedback['issueCategory']>>('OTHER')
-const feedbackReady = ref(false)
-const pendingFeedback = ref<{
-  runId: string
-  body: Parameters<typeof putFeedback>[1]
-} | null>(null)
 let selection = 0
 const {
   draft,
@@ -245,22 +261,25 @@ const { follow: followRun, stop: stopSubscription } = useRunSubscription({
       }
   },
 })
+watch(draft, (value, previous) => {
+  if (value && value.draftRootId !== previous?.draftRootId) drawer.value = null
+})
 const active = computed(
   () => !!current.value && ['QUEUED', 'RUNNING'].includes(current.value.status),
 )
 const phaseNames: Record<Run['executionPhase'], string> = {
-  CONTEXT: '准备上下文',
-  MODEL: '调用模型',
-  TOOL: '读取证据',
-  COMMIT: '提交结果',
+  CONTEXT: '正在核对问题背景',
+  MODEL: '正在分析你的问题',
+  TOOL: '正在查阅相关资料',
+  COMMIT: '正在整理回答',
 }
 const statusNames: Record<Run['status'], string> = {
-  QUEUED: '已持久受理，等待执行',
-  RUNNING: '正在执行有界排障',
-  SUCCEEDED: '本轮已结束',
-  FAILED: '本轮失败',
+  QUEUED: '已收到问题，正在排队',
+  RUNNING: '正在处理',
+  SUCCEEDED: '已回答',
+  FAILED: '暂时无法回答',
   CANCELLED: '本轮已取消',
-  INTERRUPTED: '执行中断，未自动重跑',
+  INTERRUPTED: '本次回答已中断',
 }
 
 /** 将本轮持久诊断转换为可操作提示，不把失败、未知调用或预算停止描述为已恢复。 */
@@ -269,25 +288,31 @@ const failureExplanation = computed(() => {
   if (!code) return ''
   switch (code) {
     case 'TASK_BUDGET_EXHAUSTED':
-      return '本任务的累计用量已达到限额，或存在尚未核实的调用用量。请核对调用记录并转人工处理，继续提问不会重置任务额度。'
+      return '这次排障暂时无法继续。你可以直接报修，将问题交给工作人员。'
     case 'EXECUTION_BUDGET_EXCEEDED':
-      return '本轮已达到执行时间或用量限制，或上一调用用量尚未确认。请先查看调用记录，再缩小问题范围或转人工处理。'
+      return '这次分析未能在可用时间或额度内完成。可以缩小问题范围，或联系人工服务。'
     case 'CONTEXT_CHANGED':
       return '任务环境、权限或执行状态已变化，本轮结果未提交。请刷新并核对最新任务状态后再决定是否继续。'
     case 'MODEL_PROVIDER_UNAVAILABLE':
-      return '模型服务暂不可用，本轮已停止，已保存的反馈仍然保留。请联系服务管理员或转人工处理；部分调用用量可能尚未确认，系统不会自动重新执行。'
+      return '助手暂时无法生成回答。你的反馈已保存，可以稍后再问或联系人工服务。'
     case 'DEPENDENCY_UNAVAILABLE':
-      return '身份或业务依赖暂不可用，本轮已停止，已保存的反馈仍然保留。请稍后核对原运行和调用记录，再决定是否继续；这不代表需要重新登录。'
+      return '服务暂时无法读取所需资料。你的反馈已保存，可以稍后再试。'
     case 'QUEUE_DEADLINE_EXCEEDED':
       return '本轮等待时间过长，尚未开始执行。可稍后重新发起。'
     case 'EXECUTION_RIGHT_EXPIRED':
     case 'WORKER_STOPPED':
-      return '处理进程中断，本轮已停止。部分调用的结果或用量可能尚未确认，请先核对调用记录；系统不会自动重新执行。'
+      return '回答过程中连接中断。你的问题已保存，可以重新提问或联系人工服务。'
     default:
       return '本轮未能生成通过校验的回答。请核对已保存的任务和调用记录，必要时转人工处理。'
   }
 })
 /** 明确人工报告，不代表工具实测；需更正或撤回原事实才能解除。 */
+const hypothesisNames = {
+  PROPOSED: '待核实',
+  SUPPORTED: '已有依据',
+  REFUTED: '已排除',
+  INAPPLICABLE: '不适用',
+}
 const safetyConditionNames: Record<SafetyCondition, string> = {
   SAFETY_HAZARD_REPORTED: '发现电气或人身安全风险',
   DATA_LOSS_RISK_REPORTED: '有数据丢失风险',
@@ -314,32 +339,6 @@ watch(
     calls.value = null
   },
 )
-watch(
-  () => current.value?.id,
-  () => {
-    feedback.value = null
-    feedbackComment.value = ''
-    feedbackAdoption.value = 'NOT_USED'
-    feedbackCategory.value = 'OTHER'
-    feedbackReady.value = false
-    pendingFeedback.value = null
-  },
-)
-/** 明确读取原评价后编辑，迟到响应不得覆盖其他运行。 */
-async function readFeedback() {
-  const id = current.value?.id,
-    version = selection
-  if (!id) return
-  const value = await getFeedback(id, signal)
-  if (signal.aborted || current.value?.id !== id || version !== selection)
-    return
-  feedback.value = value
-  feedbackComment.value = value?.comment ?? ''
-  feedbackAdoption.value = value?.adoption ?? 'NOT_USED'
-  feedbackCategory.value = value?.issueCategory ?? 'OTHER'
-  pendingFeedback.value = null
-  feedbackReady.value = true
-}
 async function loadList() {
   const version = selection,
     owner = auth.user?.ownerId
@@ -359,18 +358,27 @@ async function loadMessages(append = false) {
   if (!conversation.value) return
   const id = conversation.value.id,
     version = selection
-  const result = await listMessages(
-    id,
-    append ? messageCursor.value : '0',
-    signal,
-  )
-  if (version !== selection || signal.aborted || conversation.value?.id !== id)
-    return
-  messages.value = append
-    ? [...messages.value, ...result.records]
-    : result.records
-  messageCursor.value = result.nextCursor
-  messagesMore.value = result.hasMore
+  const previousLast = append ? 0n : BigInt(messageCursor.value)
+  let cursor = append ? messageCursor.value : '0'
+  const refreshed: typeof messages.value = []
+  let more: boolean
+  do {
+    const result = await listMessages(id, cursor, signal)
+    if (
+      version !== selection ||
+      signal.aborted ||
+      conversation.value?.id !== id
+    )
+      return
+    if (result.hasMore && BigInt(result.nextCursor) <= BigInt(cursor))
+      throw new Error('消息游标未前进，请重新读取会话')
+    refreshed.push(...result.records)
+    cursor = result.nextCursor
+    more = result.hasMore
+  } while (!append && more && BigInt(cursor) < previousLast)
+  messages.value = append ? [...messages.value, ...refreshed] : refreshed
+  messageCursor.value = cursor
+  messagesMore.value = more
 }
 async function loadTask() {
   if (!task.value) {
@@ -417,15 +425,18 @@ async function loadCurrent(version = selection) {
   await Promise.all([loadTask(), loadMessages()])
 }
 function syncTaskContext() {
-  if (task.value) context.value = { ...task.value.supportContext }
+  if (task.value) {
+    context.value = { ...task.value.supportContext }
+    roomId.value = task.value.roomId
+    deviceId.value = task.value.deviceId
+  }
 }
 function selectTask(value: DiagnosisTask) {
   if (selectionLocked.value || active.value) return
   task.value = value
   current.value = turns.value.find((item) => item.taskId === value.id) ?? null
   calls.value = null
-  feedback.value = null
-  feedbackReady.value = false
+
   factId.value = null
   statement.value = ''
   reportedConditions.value = []
@@ -434,7 +445,7 @@ function selectTask(value: DiagnosisTask) {
   confirmed.value = []
   savedMessageId.value = null
   clearDraftSelection()
-  context.value = { ...value.supportContext }
+  syncTaskContext()
   void run(loadTask)
 }
 function taskPageChange(offset: number) {
@@ -533,15 +544,20 @@ function newTask() {
 }
 function select(value: Conversation) {
   if (selectionLocked.value) return
+  drawer.value = null
+  acceptedConversation.value = null
   stopSubscription()
   selection++
   const version = selection
   void run(async () => {
     conversation.value = value
+    firstMessage.value = ''
+    choosingRoom.value = false
+    question.value = ''
     current.value = null
     calls.value = null
     clearDraftSelection()
-    feedback.value = null
+
     confirmed.value = []
     turnPage.value = 1
     factPage.value = 1
@@ -550,6 +566,8 @@ function select(value: Conversation) {
     taskPage.value = 1
     savedMessageId.value = null
     messages.value = []
+    messageCursor.value = '0'
+    messagesMore.value = false
     await loadCurrent(version)
     if (version !== selection || signal.aborted) return
     syncTaskContext()
@@ -561,75 +579,174 @@ function select(value: Conversation) {
     }
   })
 }
-function create() {
-  void run(async () => {
-    if (
-      !pendingCreate.value &&
-      !props.ticket &&
-      mode.value !== 'CONSULT' &&
-      !roomId.value
-    )
-      throw new Error('请选择教学场所')
-    pendingCreate.value ??= {
-      conversation: {
-        mode: mode.value,
-        title: title.value || props.ticket?.title || '我的咨询',
-        clientRequestId: newRequestId(),
-        ...(props.ticket ? { ticketId: props.ticket.id } : {}),
-      },
-      task:
-        mode.value === 'CONSULT'
-          ? null
-          : {
-              clientActionId: newRequestId(),
-              goal:
-                goal.value ||
-                title.value ||
-                props.ticket?.title ||
-                '诊断当前问题',
-              ...(props.ticket
-                ? {}
-                : {
-                    serviceItemId: serviceItemId.value || null,
-                    deviceId: deviceId.value || null,
-                    roomId: roomId.value || null,
-                    supportContext: { ...context.value },
-                  }),
-            },
-      conversationId: null,
-    }
-    const submission = pendingCreate.value
-    const value = await createConversation(
-      submission.conversation,
-      await auth.token(),
-    )
-    submission.conversationId = value.id
-    let createdTask: DiagnosisTask | null = null
-    if (submission.task) {
+async function startConversation() {
+  pendingCreate.value ??= {
+    acceptedTaskId: null,
+    conversation: {
+      mode: mode.value,
+      title: firstMessage.value.slice(0, 100),
+      clientRequestId: newRequestId(),
+      ...(props.ticket ? { ticketId: props.ticket.id } : {}),
+    },
+    task:
+      mode.value === 'CONSULT'
+        ? null
+        : {
+            clientActionId: newRequestId(),
+            goal: firstMessage.value.slice(0, 1000),
+            ...(props.ticket
+              ? {}
+              : {
+                  serviceItemId: serviceItemId.value || null,
+                  deviceId: deviceId.value || null,
+                  roomId: roomId.value || null,
+                  supportContext: { ...context.value },
+                }),
+          },
+  }
+  const submission = pendingCreate.value
+  const value =
+    acceptedConversation.value ??
+    (await createConversation(submission.conversation, await auth.token()))
+  if (signal.aborted) return
+  acceptedConversation.value = value
+  let createdTask: DiagnosisTask | null = null
+  if (submission.task) {
+    if (!submission.acceptedTaskId) {
       const receipt = await createTask(
         value.id,
         submission.task,
         await auth.token(),
       )
-      createdTask = await getTask(receipt.taskId, signal)
+      submission.acceptedTaskId = receipt.taskId
     }
-    pendingCreate.value = null
-    stopSubscription()
-    selection++
-    conversation.value = value
-    task.value = createdTask
-    savedMessageId.value = null
-    current.value = null
-    clearDraftSelection()
-    turns.value = []
-    facts.value = []
-    messages.value = []
-    turnPage.value = 1
-    factPage.value = 1
-    taskPage.value = 1
-    await loadCurrent()
-    await loadList()
+    createdTask = await getTask(submission.acceptedTaskId, signal)
+  }
+  if (signal.aborted) return
+  pendingCreate.value = null
+  drawer.value = null
+  acceptedConversation.value = null
+  stopSubscription()
+  selection++
+  conversation.value = value
+  task.value = createdTask
+  savedMessageId.value = null
+  current.value = null
+  clearDraftSelection()
+  turns.value = []
+  facts.value = []
+  messages.value = []
+  messageCursor.value = '0'
+  messagesMore.value = false
+  turnPage.value = 1
+  factPage.value = 1
+  taskPage.value = 1
+}
+
+/** 首报、创建任务和首次运行共用同一输入；不重放未知结果。 */
+function submitMessage() {
+  if (
+    busy.value ||
+    active.value ||
+    (selectionLocked.value && !pending.value && !pendingCreate.value)
+  )
+    return
+  if (!conversation.value) {
+    firstMessage.value ||= question.value.trim()
+    if (!firstMessage.value) return
+    if (!props.ticket && mode.value !== 'CONSULT' && !roomId.value) {
+      choosingRoom.value = true
+      return
+    }
+  }
+  void run(async () => {
+    const starting = !conversation.value
+    if (starting) {
+      try {
+        await startConversation()
+      } catch (failure) {
+        if (
+          failure instanceof ApiError &&
+          [400, 403, 404, 422, 429].includes(failure.status) &&
+          !pendingCreate.value?.acceptedTaskId
+        ) {
+          pendingCreate.value = null
+          firstMessage.value = ''
+          choosingRoom.value = false
+        }
+        throw failure
+      }
+    }
+    if (signal.aborted) return
+    choosingRoom.value = false
+    await submitRun(false)
+    if (starting) await loadList()
   })
+}
+
+function reportDirectly() {
+  if (!auth.user) return
+  intake.prepare(
+    auth.user.ownerId,
+    'report',
+    question.value ||
+      firstMessage.value ||
+      task.value?.goal ||
+      conversation.value?.title ||
+      '',
+  )
+  void router.push({
+    name: 'report',
+    query: roomId.value ? { roomId: roomId.value } : {},
+  })
+}
+
+function resetChat() {
+  if (selectionLocked.value || active.value) return
+  drawer.value = null
+  acceptedConversation.value = null
+  stopSubscription()
+  selection++
+  conversation.value = null
+  task.value = null
+  current.value = null
+  turns.value = []
+  tasks.value = []
+  facts.value = []
+  messages.value = []
+  messageCursor.value = '0'
+  messagesMore.value = false
+  confirmed.value = []
+  savedMessageId.value = null
+  firstMessage.value = ''
+  question.value = ''
+  goal.value = ''
+  roomId.value = props.initialRoom ?? null
+  deviceId.value = null
+  serviceItemId.value = ''
+  context.value = blankContext()
+  choosingRoom.value = false
+  clearDraftSelection()
+  notice.value = ''
+  error.value = ''
+}
+
+/** 选择常见问题后允许继续补充现场信息。 */
+function chooseTopic(topic: string) {
+  question.value = topic
+  composer.value?.focus()
+}
+function sendOnEnter(event: Event) {
+  if (!(event instanceof KeyboardEvent)) return
+  if (
+    event.key === 'Enter' &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    event.keyCode !== 229
+  ) {
+    event.preventDefault()
+    submitMessage()
+  }
 }
 function loadCalls() {
   void run(async () => {
@@ -645,43 +762,70 @@ async function follow(value: Run, version: number) {
   await followRun(value.id, () => version === selection)
 }
 
-function send(continueSaved = false) {
-  void run(async () => {
-    if (!conversation.value) throw new Error('请先创建或选择本人会话')
-    pending.value ??= {
-      conversationId: conversation.value.id,
-      form: {
-        ...(continueSaved && savedMessageId.value
-          ? { inputMessageId: savedMessageId.value }
-          : { message: question.value }),
-        ...(task.value
-          ? {
-              taskId: task.value.id,
-              taskStateVersion: task.value.taskStateVersion,
-            }
-          : {}),
-        clientRequestId: newRequestId(),
-      },
-    }
-    const value = await createRun(
-      pending.value.conversationId,
-      pending.value.form,
+async function submitRun(continueSaved: boolean) {
+  if (!conversation.value) throw new Error('请先创建或选择本人会话')
+  if (mode.value !== 'CONSULT' && !task.value)
+    throw new Error('请选择诊断任务后继续发送')
+  pending.value ??= {
+    conversationId: conversation.value.id,
+    form: {
+      ...(continueSaved && savedMessageId.value
+        ? { inputMessageId: savedMessageId.value }
+        : { message: firstMessage.value || question.value.trim() }),
+      ...(task.value
+        ? {
+            taskId: task.value.id,
+            taskStateVersion: task.value.taskStateVersion,
+          }
+        : {}),
+      clientRequestId: newRequestId(),
+    },
+  }
+  const submission = pending.value
+  let value: Run
+  try {
+    value = await createRun(
+      submission.conversationId,
+      submission.form,
       await auth.token(),
     )
-    if (question.value === pending.value.form.message) question.value = ''
-    pending.value = null
-    savedMessageId.value = null
-    current.value = value
-    clearDraftSelection()
-    feedback.value = null
-    await loadCurrent()
-    void follow(value, selection)
-  })
+  } catch (failure) {
+    if (
+      failure instanceof ApiError &&
+      [400, 403, 404, 422, 429].includes(failure.status)
+    ) {
+      pending.value = null
+      firstMessage.value = ''
+    }
+    throw failure
+  }
+  if (signal.aborted) return
+  if (question.value.trim() === pending.value.form.message) question.value = ''
+  firstMessage.value = ''
+  pending.value = null
+  savedMessageId.value = null
+  current.value = value
+  clearDraftSelection()
+
+  const version = selection
+  try {
+    await loadCurrent(version)
+  } finally {
+    if (
+      !signal.aborted &&
+      version === selection &&
+      ['QUEUED', 'RUNNING'].includes(value.status)
+    )
+      void follow(value, version)
+  }
 }
 function recover() {
   void run(async () => {
     if (!pending.value) return
     const value = await runReceipt(pending.value.form.clientRequestId, signal)
+    if (question.value.trim() === pending.value.form.message)
+      question.value = ''
+    firstMessage.value = ''
     pending.value = null
     savedMessageId.value = null
     current.value = value
@@ -760,46 +904,6 @@ function recordFact(environmentOnly = false) {
     await loadCurrent()
   })
 }
-function rate(helpful: boolean) {
-  void run(async () => {
-    if (!current.value || !feedbackReady.value) return
-    pendingFeedback.value ??= {
-      runId: current.value.id,
-      body: {
-        rating: helpful ? 'HELPFUL' : 'UNHELPFUL',
-        adoption: feedbackAdoption.value,
-        issueCategory: helpful ? null : feedbackCategory.value,
-        comment: feedbackComment.value || null,
-        ...(feedback.value ? { rowVersion: feedback.value.rowVersion } : {}),
-      },
-    }
-    const submission = pendingFeedback.value,
-      version = selection
-    try {
-      const saved = await putFeedback(
-        submission.runId,
-        submission.body,
-        await auth.token(),
-      )
-      if (current.value?.id !== submission.runId || version !== selection)
-        return
-      feedback.value = saved
-      pendingFeedback.value = null
-    } catch (failure) {
-      if (
-        current.value?.id === submission.runId &&
-        version === selection &&
-        failure instanceof ApiError &&
-        failure.status >= 400 &&
-        failure.status < 500
-      ) {
-        pendingFeedback.value = null
-        if (failure.status === 409) feedbackReady.value = false
-      }
-      throw failure
-    }
-  })
-}
 function rename() {
   void run(async () => {
     if (conversation.value) {
@@ -829,6 +933,8 @@ function remove() {
     task.value = null
     tasks.value = []
     messages.value = []
+    messageCursor.value = '0'
+    messagesMore.value = false
     savedMessageId.value = null
     current.value = null
     facts.value = []
@@ -857,7 +963,7 @@ function moreOptions(kind: 'services' | 'devices' | 'rooms') {
     }
   })
 }
-onMounted(() => {
+function loadWorkspace() {
   void run(async () => {
     await loadList()
     if (!props.ticket) {
@@ -874,7 +980,8 @@ onMounted(() => {
       deviceTotal.value = d.total
     }
   })
-})
+}
+onMounted(loadWorkspace)
 watch(
   () => auth.user?.ownerId,
   () => {
@@ -884,6 +991,8 @@ watch(
     task.value = null
     tasks.value = []
     messages.value = []
+    messageCursor.value = '0'
+    messagesMore.value = false
     savedMessageId.value = null
     current.value = null
     turns.value = []
@@ -900,6 +1009,11 @@ watch(
 )
 
 watch(selectedMode, () => {
+  firstMessage.value = ''
+  choosingRoom.value = false
+  notice.value = ''
+  drawer.value = null
+  acceptedConversation.value = null
   stopSubscription()
   selection++
   conversation.value = null
@@ -909,6 +1023,8 @@ watch(selectedMode, () => {
   facts.value = []
   turns.value = []
   messages.value = []
+  messageCursor.value = '0'
+  messagesMore.value = false
   conversations.value = []
   savedMessageId.value = null
   clearDraftSelection()
@@ -943,607 +1059,722 @@ function factPageNext() {
 </script>
 
 <template>
-  <section class="panel">
-    <h2>{{ ticket ? '我的工单私有助手' : '我的自助排障' }}</h2>
-    <p>
-      会话仅本人可读。助手建议不代表已执行；需要补充信息时本轮会结束。人工支持可以独立使用。
-    </p>
-    <ElAlert
-      v-if="error"
-      :title="error"
-      type="error"
-      :closable="false"
-    /><ElAlert
+  <section
+    class="assistant-workspace"
+    :class="{
+      'ticket-assistant': ticket,
+      'new-chat': !conversation && !firstMessage,
+    }"
+  >
+    <header class="assistant-heading">
+      <div class="chat-title">
+        <component :is="ticket ? 'h2' : 'h1'">{{
+          ticket ? '技术员助手' : '教学助手'
+        }}</component>
+        <p v-if="conversation">{{ conversation.title }}</p>
+      </div>
+      <div class="chat-actions">
+        <ElButton text @click="drawer = 'history'">历史会话</ElButton>
+        <ElButton v-if="conversation" text @click="drawer = 'details'"
+          >会话详情</ElButton
+        >
+        <ElButton
+          v-if="conversation || firstMessage"
+          :disabled="selectionLocked || active"
+          @click="resetChat"
+          >新对话</ElButton
+        >
+      </div>
+    </header>
+    <ElAlert v-if="error" :title="error" type="error" :closable="false"
+      ><ElButton
+        v-if="!conversation && !pendingCreate"
+        text
+        @click="loadWorkspace"
+        >重新读取会话和场所</ElButton
+      ></ElAlert
+    ><ElAlert
       v-if="notice"
       :title="notice"
       type="info"
       :closable="true"
       @close="notice = ''"
     />
-    <label v-if="!ticket"
-      >会话用途<ElSelect v-model="selectedMode" :disabled="selectionLocked"
-        ><ElOption
-          value="CUSTOMER_SELF_SERVICE"
-          label="教学 IT 自助排障" /><ElOption
-          value="CONSULT"
-          label="普通咨询（不访问业务资料）" /></ElSelect
-    ></label>
-    <div class="toolbar">
-      <ElSelect
-        :model-value="conversation?.id ?? ''"
-        :disabled="selectionLocked"
-        aria-label="选择本人会话"
-        @update:model-value="
-          (value) => {
-            const row = conversations.find((item) => item.id === value)
-            if (row) select(row)
-          }
-        "
-        ><ElOption
+
+    <ElDrawer
+      :model-value="drawer === 'history'"
+      title="历史会话"
+      size="min(410px, 94vw)"
+      @close="drawer = null"
+    >
+      <div class="drawer-content">
+        <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+        <p v-if="!conversations.length">
+          {{ busy ? '正在读取会话…' : '这里还没有会话。' }}
+        </p>
+        <button
           v-for="row in conversations"
           :key="row.id"
-          :value="row.id"
-          :label="row.title" /></ElSelect
-      ><ElButton
-        :disabled="conversationPage === 1 || busy"
-        @click="conversationPagePrevious"
-        >上一页会话</ElButton
-      ><ElButton
-        :disabled="
-          BigInt(conversationPage * 10) >= BigInt(conversationTotal) || busy
+          class="history-item"
+          :aria-current="row.id === conversation?.id"
+          :disabled="selectionLocked"
+          @click="select(row)"
+        >
+          {{ row.title }}
+        </button>
+        <div
+          v-if="conversationPage > 1 || BigInt(conversationTotal) > 10n"
+          class="toolbar"
+        >
+          <ElButton
+            :disabled="conversationPage === 1 || busy"
+            @click="conversationPagePrevious"
+            >上一页</ElButton
+          >
+          <ElButton
+            :disabled="
+              BigInt(conversationPage * 10) >= BigInt(conversationTotal) || busy
+            "
+            @click="conversationPageNext"
+            >下一页</ElButton
+          >
+        </div>
+      </div>
+    </ElDrawer>
+    <div v-if="!conversation && !firstMessage" class="chat-welcome">
+      <ServiceMark class="welcome-mark" />
+      <h2>{{ ticket ? '这张工单需要排查什么？' : '上课遇到了什么问题？' }}</h2>
+      <p>
+        {{
+          ticket
+            ? '描述现场观察，核对工单事实与知识来源。'
+            : '可以描述教室、设备和你看到的现象。'
+        }}
+      </p>
+    </div>
+    <div v-if="conversation || firstMessage || roomId" class="chat-thread">
+      <ChatTranscript
+        :key="conversation?.id ?? 'new'"
+        :technician="!!ticket"
+        :messages="messages"
+        :current="current"
+        :outgoing="firstMessage || pending?.form.message || ''"
+        :more="messagesMore && !!conversation"
+        :busy="busy"
+        @more="run(() => loadMessages(true))"
+      />
+      <p v-if="choosingRoom" role="status" class="room-prompt">
+        这是在哪间教室或机房？告诉我地点，就可以接着排查。
+      </p>
+      <details
+        v-if="
+          !conversation &&
+          !ticket &&
+          mode !== 'CONSULT' &&
+          (choosingRoom || roomId)
         "
-        @click="conversationPageNext"
-        >下一页会话</ElButton
+        :open="choosingRoom"
+        class="context-picker"
+      >
+        <summary>
+          {{
+            roomId
+              ? '已选场所 · ' +
+                (rooms.find((r) => r.id === roomId)?.label ?? '扫码定位')
+              : '选择教室或机房'
+          }}
+        </summary>
+        <fieldset :disabled="busy || !!pendingCreate" class="room-fields">
+          <label
+            >教学场所<ElSelect
+              v-model="roomId"
+              filterable
+              clearable
+              @change="deviceId = null"
+              ><ElOption
+                v-for="room in rooms"
+                :key="room.id"
+                :value="room.id"
+                :label="room.label" /></ElSelect></label
+          ><ElButton
+            v-if="BigInt(rooms.length) < BigInt(roomTotal)"
+            :disabled="busy"
+            @click="moreOptions('rooms')"
+            >更多场所</ElButton
+          ><label
+            >设备（选填）<ElSelect v-model="deviceId" filterable clearable
+              ><ElOption
+                v-for="row in devices.filter(
+                  (row) =>
+                    row.status === 'ACTIVE' &&
+                    (!roomId || row.roomId === roomId),
+                )"
+                :key="row.id"
+                :value="row.id"
+                :label="row.assetCode" /></ElSelect></label
+          ><ElButton
+            v-if="BigInt(services.length) < BigInt(serviceTotal)"
+            :disabled="busy"
+            @click="moreOptions('services')"
+            >更多支持项目</ElButton
+          ><ElButton
+            v-if="BigInt(devices.length) < BigInt(deviceTotal)"
+            :disabled="busy"
+            @click="moreOptions('devices')"
+            >更多设备</ElButton
+          >
+          <details>
+            <summary>补充服务项目与故障环境</summary>
+            <label
+              >支持项目（可留空待分类）<ElSelect
+                v-model="serviceItemId"
+                filterable
+                clearable
+                ><ElOption
+                  v-for="row in availableServices"
+                  :key="row.item.id"
+                  :value="row.item.id"
+                  :label="row.item.serviceName" /></ElSelect></label
+            ><SupportContextFields v-model="context" />
+          </details>
+        </fieldset>
+      </details>
+      <template v-if="conversation">
+        <article v-if="current" class="reply-status" aria-live="polite">
+          <div v-if="current.status !== 'SUCCEEDED'" class="status-line">
+            <ServiceMark class="reply-mark" />
+            <span>{{
+              current.status === 'RUNNING'
+                ? phaseNames[current.executionPhase]
+                : statusNames[current.status]
+            }}</span>
+            <ElButton
+              v-if="active"
+              text
+              size="small"
+              :disabled="busy"
+              @click="refreshRun"
+              >查看进度</ElButton
+            >
+          </div>
+          <ElAlert
+            v-if="current.stale && !current.sourcesHidden"
+            title="这段回答依据的是先前的环境。请确认当前情况后再继续排查。"
+            type="warning"
+            :closable="false"
+          />
+          <ElAlert
+            v-if="current.sourcesHidden"
+            title="当前来源或上下文已不可用，相关正文、引用和草稿已隐藏。"
+            type="warning"
+            :closable="false"
+          />
+
+          <ElAlert
+            v-if="failureExplanation"
+            :title="failureExplanation"
+            type="warning"
+            :closable="false"
+          />
+
+          <template
+            v-if="
+              current.status === 'SUCCEEDED' &&
+              !current.sourcesHidden &&
+              !current.stale
+            "
+            ><details v-if="ticket && task">
+              <summary>整理为工单动作草稿</summary>
+              <ElButton
+                :disabled="busy || !current.structuredResult?.proposedRecord"
+                @click="makeDraft('ADD_RECORD')"
+                >形成处理记录草稿</ElButton
+              ><ElButton
+                :disabled="
+                  busy || !current.structuredResult?.proposedResolution
+                "
+                @click="makeDraft('RESOLVE_TICKET')"
+                >形成解决建议草稿</ElButton
+              ><label
+                >下次跟进时间<ElInput
+                  v-model="draftFollowUp"
+                  type="datetime-local"
+                  :disabled="busy || !!pendingDraft" /></label
+              ><ElButton
+                :disabled="
+                  busy ||
+                  !draftFollowUp ||
+                  !current.structuredResult?.checks.some(
+                    (item) => item.checkKind === 'CLARIFICATION',
+                  )
+                "
+                @click="makeDraft('REQUEST_INFORMATION')"
+                >形成报障人补充请求草稿</ElButton
+              >
+            </details>
+            <ElButton v-if="pendingDraft" :disabled="busy" @click="recoverDraft"
+              >核对原草稿</ElButton
+            ></template
+          >
+        </article>
+        <TaskChecks
+          v-if="task"
+          :key="task.id"
+          :task="task"
+          :active="active"
+          @saved="feedbackSaved"
+          @resume="savedMessageId = $event"
+          @pending="pendingCheck = $event"
+        />
+        <p v-if="savedMessageId">
+          反馈已保存，可以接着排查。<ElButton
+            :disabled="busy || active"
+            @click="run(() => submitRun(true))"
+            >继续诊断</ElButton
+          >
+        </p>
+      </template>
+    </div>
+    <form class="chat-composer" @submit.prevent="submitMessage">
+      <ElInput
+        v-if="!firstMessage"
+        ref="composer"
+        v-model="question"
+        type="textarea"
+        :rows="2"
+        maxlength="4000"
+        aria-label="对话内容"
+        :placeholder="
+          conversation
+            ? '继续描述情况，或告诉我检查结果…'
+            : '例如：教室电脑连上了网络，但打不开课程网站…'
+        "
+        :disabled="busy || !!pending"
+        @keydown="sendOnEnter"
+      />
+      <div class="composer-actions">
+        <label
+          v-if="!conversation && !ticket && !firstMessage"
+          class="mode-choice"
+        >
+          <select
+            v-model="selectedMode"
+            aria-label="提问方式"
+            :disabled="selectionLocked || active"
+          >
+            <option value="CUSTOMER_SELF_SERVICE">自助排障</option>
+            <option value="CONSULT">普通咨询</option>
+          </select>
+        </label>
+        <ElButton v-if="!ticket" text @click="reportDirectly"
+          >直接报修</ElButton
+        >
+        <ElButton v-if="active" :disabled="busy" @click="cancel"
+          >取消本轮</ElButton
+        >
+        <ElButton v-if="pending" :disabled="busy" @click="recover"
+          >查看发送结果</ElButton
+        >
+        <ElButton
+          type="primary"
+          native-type="submit"
+          :loading="busy"
+          :disabled="
+            active ||
+            (selectionLocked && !pending && !pendingCreate) ||
+            (!question.trim() && !firstMessage && !pending) ||
+            (choosingRoom && !roomId)
+          "
+          >{{
+            pending || pendingCreate
+              ? '重试发送'
+              : choosingRoom
+                ? '继续排查'
+                : '发送'
+          }}</ElButton
+        >
+      </div>
+    </form>
+    <div v-if="!ticket && !conversation && !firstMessage" class="topic-list">
+      <ElButton
+        v-for="topic in topics"
+        :key="topic"
+        :disabled="busy || (!!question.trim() && !topics.includes(question))"
+        @click="chooseTopic(topic)"
+        >{{ topic }}</ElButton
       >
     </div>
-    <details :open="!!initialDescription && !conversation">
-      <summary>新建本人会话</summary>
-      <label>会话标题<ElInput v-model="title" maxlength="100" /></label
-      ><template v-if="!ticket && mode !== 'CONSULT'"
-        ><label
-          >支持项目（可留空待分类）<ElSelect v-model="serviceItemId" clearable
-            ><ElOption
-              v-for="row in services"
-              :key="row.item.id"
-              :value="row.item.id"
-              :label="row.item.serviceName" /></ElSelect></label
-        ><label
-          >教学场所<ElSelect
-            v-model="roomId"
-            clearable
-            @change="deviceId = null"
-            ><ElOption
-              v-for="room in rooms"
-              :key="room.id"
-              :value="room.id"
-              :label="room.label" /></ElSelect></label
-        ><ElButton
-          v-if="BigInt(rooms.length) < BigInt(roomTotal)"
-          :disabled="busy"
-          @click="moreOptions('rooms')"
-          >更多场所</ElButton
-        ><label
-          >设备（可空）<ElSelect v-model="deviceId" clearable
-            ><ElOption
-              v-for="row in devices.filter(
-                (row) =>
-                  row.status === 'ACTIVE' && (!roomId || row.roomId === roomId),
-              )"
-              :key="row.id"
-              :value="row.id"
-              :label="row.assetCode" /></ElSelect></label
-        ><ElButton
-          v-if="BigInt(services.length) < BigInt(serviceTotal)"
-          :disabled="busy"
-          @click="moreOptions('services')"
-          >更多支持项目</ElButton
-        ><ElButton
-          v-if="BigInt(devices.length) < BigInt(deviceTotal)"
-          :disabled="busy"
-          @click="moreOptions('devices')"
-          >更多设备</ElButton
-        ><SupportContextFields v-model="context" /></template
-      ><label v-if="mode !== 'CONSULT'"
-        >诊断目标<ElInput v-model="goal" maxlength="1000" /></label
-      ><ElButton
-        :disabled="
-          busy || !!pending || !!adoption || !!pendingRevision || pendingCheck
-        "
-        @click="create"
-        >{{ pendingCreate ? '按原请求完成创建' : '创建私有会话' }}</ElButton
-      >
-    </details>
     <template v-if="conversation">
-      <ElButton
-        v-if="task"
-        text
-        :aria-expanded="historyOpen"
-        @click="historyOpen = !historyOpen"
-        >{{ historyOpen ? '收起任务历史' : '查看任务历史' }}</ElButton
+      <ElDrawer
+        :model-value="drawer === 'details'"
+        title="会话详情"
+        size="min(460px, 94vw)"
+        @close="drawer = null"
       >
-      <TaskEventHistory
-        v-if="task && historyOpen"
-        :key="task.id"
-        :task-id="task.id"
-      />
-      <p>
-        任务版本 {{ task?.taskStateVersion ?? '咨询无诊断任务' }} · 会话版本
-        {{ conversation.rowVersion
-        }}<template v-if="current?.ticketRowVersion">
-          · 本轮工单写版本 {{ current.ticketRowVersion }} · 诊断环境版本
-          {{ current.diagnosisContextVersion ?? '未记录' }}</template
-        >
-      </p>
-      <ElInput
-        v-model="newName"
-        aria-label="会话新名称"
-        maxlength="100"
-        placeholder="会话新名称"
-      /><ElButton :disabled="busy || !newName" @click="rename">改名</ElButton
-      ><ElButton :disabled="selectionLocked" @click="remove"
-        >删除本会话并结束活跃轮</ElButton
-      >
-      <section v-if="conversation.mode !== 'CONSULT'" class="panel">
-        <h3>诊断任务</h3>
-        <ElSelect
-          :model-value="task?.id ?? ''"
-          :disabled="selectionLocked || active"
-          aria-label="诊断目标"
-          @update:model-value="
-            (id) => {
-              const t = tasks.find((t) => t.id === id)
-              if (t) selectTask(t)
-            }
-          "
-          ><ElOption
-            v-for="t in tasks"
-            :key="t.id"
-            :label="t.goal"
-            :value="t.id"
-        /></ElSelect>
-        <ElButton :disabled="busy || taskPage === 1" @click="taskPageChange(-1)"
-          >上一页任务</ElButton
-        ><ElButton
-          :disabled="busy || BigInt(taskPage * 10) >= BigInt(taskTotal)"
-          @click="taskPageChange(1)"
-          >下一页任务</ElButton
-        >
-        <p v-if="task">
-          目标：{{ task.goal }} · 状态：{{ task.status }} · 环境版本
-          {{ task.diagnosisContextVersion }}
-        </p>
-        <ul v-if="task">
-          <li v-for="h in task.hypotheses" :key="h.key">
-            待验证假设：{{ h.statement }}（{{ h.status }}）
-          </li>
-        </ul>
-        <label
-          >新目标<ElInput
-            v-model="goal"
-            maxlength="1000"
-            :disabled="!!pendingTask" /></label
-        ><ElButton
-          :disabled="
-            busy ||
-            active ||
-            !!pending ||
-            !!adoption ||
-            !!pendingRevision ||
-            pendingCheck ||
-            !!pendingFact ||
-            !!pendingContext ||
-            !!pendingClose
-          "
-          @click="newTask"
-          >{{ pendingTask ? '核对并重试原任务创建' : '新建诊断任务' }}</ElButton
-        >
-        <template v-if="task"
-          ><label
-            >实际结果或结束原因<ElInput
-              v-model="closeReason"
-              maxlength="2000"
-              :disabled="!!pendingClose"
-          /></label>
-          <ElButton
-            :disabled="busy || active"
-            @click="finishTask('report-outcome')"
-            >本人报告已恢复</ElButton
-          ><ElButton :disabled="busy || active" @click="finishTask('close')"
-            >结束诊断</ElButton
-          ><ElButton :disabled="busy || active" @click="finishTask('cancel')"
-            >取消任务</ElButton
-          >
-          <p v-if="task.outcomeNote">{{ task.outcomeNote }}</p>
-        </template>
-      </section>
-      <TaskChecks
-        v-if="task"
-        :key="task.id"
-        :task="task"
-        :active="active"
-        @saved="feedbackSaved"
-        @resume="savedMessageId = $event"
-        @pending="pendingCheck = $event"
-      />
-      <p v-if="savedMessageId">
-        已选择持久保存的反馈。<ElButton
-          :disabled="busy || active"
-          @click="send(true)"
-          >继续诊断</ElButton
-        >
-      </p>
-      <details>
-        <summary>完整聊天记录（含已保存反馈）</summary>
-        <p v-for="message in messages" :key="message.id" class="preserve">
-          {{
-            message.role === 'USER'
-              ? '我'
-              : message.role === 'ASSISTANT'
-                ? '助手'
-                : '系统'
-          }}：{{ message.content ?? '来源已失效，正文已隐藏' }}
-        </p>
-        <ElButton
-          v-if="messagesMore"
-          :disabled="busy"
-          @click="run(() => loadMessages(true))"
-          >继续读取消息</ElButton
-        >
-      </details>
-      <form @submit.prevent="send()">
-        <label
-          >问题或本次反馈<ElInput
-            v-model="question"
-            type="textarea"
-            :rows="3"
-            maxlength="4000"
-            :disabled="!!pending"
-            placeholder="说明现象、已尝试的步骤和反馈。环境变更请在下方明确更新。" /></label
-        ><ElButton
-          native-type="submit"
-          :disabled="busy || active || (!question.trim() && !pending)"
-          >{{ pending ? '沿原请求重试' : '提交本轮' }}</ElButton
-        ><ElButton v-if="pending" :disabled="busy" @click="recover"
-          >核对原运行</ElButton
-        ><ElButton v-if="active" :disabled="busy" @click="cancel"
-          >取消本轮</ElButton
-        ><ElButton :disabled="busy" @click="refreshRun">读取持久状态</ElButton>
-      </form>
-      <article v-if="current" class="panel" aria-live="polite">
-        <h3>{{ statusNames[current.status] }}</h3>
-        <p v-if="current.status === 'RUNNING'">
-          {{ phaseNames[current.executionPhase] }} · 迭代
-          {{ current.iterationNumber }}
-        </p>
-        <p>{{ current.question }}</p>
-        <ElAlert
-          v-if="current.stale && !current.sourcesHidden"
-          title="诊断环境已变化或旧运行缺少环境版本。以下内容仅供历史审阅，请核对当前环境后显式开始新一轮。"
-          type="warning"
-          :closable="false"
-        />
-        <ElAlert
-          v-if="current.sourcesHidden"
-          title="当前来源或上下文已不可用，相关正文、引用和草稿已隐藏。"
-          type="warning"
-          :closable="false"
-        />
-        <p v-if="current.answer" class="preserve">{{ current.answer }}</p>
-        <ElAlert
-          v-if="failureExplanation"
-          :title="failureExplanation"
-          type="warning"
-          :closable="false"
-        />
-        <p>
-          实际输入 Token：{{ current.inputTokens ?? '未知' }} · 输出 Token：{{
-            current.outputTokens ?? '未知'
-          }}
-        </p>
-        <ElButton :disabled="busy" @click="loadCalls"
-          >查看逐次模型与只读工具调用</ElButton
-        >
-        <section v-if="calls">
-          <p v-for="call in calls.modelCalls" :key="call.number">
-            模型 {{ call.number }} · {{ call.requestedModel }} ·
-            {{ call.status }} · 输入 {{ call.inputTokens ?? '未知' }} / 输出
-            {{ call.outputTokens ?? '未知' }} · 估算费用
-            {{ call.estimatedCost ?? '未知' }}
-          </p>
-          <p v-for="tool in calls.toolCalls" :key="tool.number">
-            工具 {{ tool.number }} · {{ tool.name }} · {{ tool.status }} ·
-            {{ tool.resultSummary ?? '摘要不可用' }}
-          </p>
-        </section>
-        <ol>
-          <li v-for="cite in current.citations" :key="cite.sourceUsageId">
-            [{{ cite.number }}] {{ cite.title }} · {{ cite.location }}
-            <p class="preserve">{{ cite.excerpt }}</p>
-            <a
-              v-if="cite.documentId"
-              :href="
-                originalLink(cite.documentId, current.id, cite.sourceUsageId)
-              "
-              >读取当前有权原件</a
+        <div class="drawer-content">
+          <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+          <h3>{{ conversation.title }}</h3>
+          <details v-if="task?.hypotheses.length" class="hypotheses">
+            <summary>待验证假设 · {{ task.hypotheses.length }}</summary>
+            <ul>
+              <li v-for="h in task.hypotheses" :key="h.key">
+                {{ h.statement }} · {{ hypothesisNames[h.status] }}
+              </li>
+            </ul>
+          </details>
+          <RunFeedback
+            v-if="current && !active"
+            :key="current.id"
+            :run-id="current.id"
+          />
+          <details v-if="current">
+            <summary>模型与工具调用</summary>
+            <p>
+              实际输入 Token：{{ current.inputTokens ?? '未知' }} · 输出
+              Token：{{ current.outputTokens ?? '未知' }}
+            </p>
+            <ElButton :disabled="busy" @click="loadCalls"
+              >查看逐次模型与只读工具调用</ElButton
             >
-          </li>
-        </ol>
-        <template
-          v-if="
-            current.status === 'SUCCEEDED' &&
-            !current.sourcesHidden &&
-            !current.stale
-          "
-          ><template v-if="ticket && task"
+            <section v-if="calls">
+              <p v-for="call in calls.modelCalls" :key="call.number">
+                模型 {{ call.number }} · {{ call.requestedModel }} ·
+                {{ call.status }} · 输入 {{ call.inputTokens ?? '未知' }} / 输出
+                {{ call.outputTokens ?? '未知' }} · 估算费用
+                {{ call.estimatedCost ?? '未知' }}
+              </p>
+              <p v-for="tool in calls.toolCalls" :key="tool.number">
+                工具 {{ tool.number }} · {{ tool.name }} · {{ tool.status }} ·
+                {{ tool.resultSummary ?? '摘要不可用' }}
+              </p>
+            </section>
+          </details>
+          <details>
+            <summary>会话设置与排障目标</summary>
+            <ElButton
+              v-if="task"
+              text
+              :aria-expanded="historyOpen"
+              @click="historyOpen = !historyOpen"
+              >{{ historyOpen ? '收起任务历史' : '查看任务历史' }}</ElButton
+            >
+            <TaskEventHistory
+              v-if="task && historyOpen"
+              :key="task.id"
+              :task-id="task.id"
+            />
+            <p>
+              任务版本 {{ task?.taskStateVersion ?? '咨询无诊断任务' }} ·
+              会话版本 {{ conversation.rowVersion
+              }}<template v-if="current?.ticketRowVersion">
+                · 本轮工单写版本 {{ current.ticketRowVersion }} · 诊断环境版本
+                {{ current.diagnosisContextVersion ?? '未记录' }}</template
+              >
+            </p>
+            <ElInput
+              v-model="newName"
+              aria-label="会话新名称"
+              maxlength="100"
+              placeholder="会话新名称"
+            /><ElButton :disabled="busy || !newName" @click="rename"
+              >改名</ElButton
+            ><ElButton :disabled="selectionLocked" @click="remove"
+              >删除本会话并结束活跃轮</ElButton
+            >
+            <section v-if="conversation.mode !== 'CONSULT'" class="panel">
+              <h3>诊断任务</h3>
+              <ElSelect
+                :model-value="task?.id ?? ''"
+                :disabled="selectionLocked || active"
+                aria-label="诊断目标"
+                @update:model-value="
+                  (id) => {
+                    const t = tasks.find((t) => t.id === id)
+                    if (t) selectTask(t)
+                  }
+                "
+                ><ElOption
+                  v-for="t in tasks"
+                  :key="t.id"
+                  :label="t.goal"
+                  :value="t.id"
+              /></ElSelect>
+              <ElButton
+                :disabled="busy || taskPage === 1"
+                @click="taskPageChange(-1)"
+                >上一页任务</ElButton
+              ><ElButton
+                :disabled="busy || BigInt(taskPage * 10) >= BigInt(taskTotal)"
+                @click="taskPageChange(1)"
+                >下一页任务</ElButton
+              >
+              <p v-if="task">
+                目标：{{ task.goal }} · 状态：{{ task.status }} · 环境版本
+                {{ task.diagnosisContextVersion }}
+              </p>
+
+              <label
+                >新目标<ElInput
+                  v-model="goal"
+                  maxlength="1000"
+                  :disabled="!!pendingTask" /></label
+              ><ElButton
+                :disabled="
+                  busy ||
+                  active ||
+                  !!pending ||
+                  !!adoption ||
+                  !!pendingRevision ||
+                  pendingCheck ||
+                  !!pendingFact ||
+                  !!pendingContext ||
+                  !!pendingClose
+                "
+                @click="newTask"
+                >{{
+                  pendingTask ? '核对并重试原任务创建' : '新建诊断任务'
+                }}</ElButton
+              >
+              <template v-if="task"
+                ><label
+                  >实际结果或结束原因<ElInput
+                    v-model="closeReason"
+                    maxlength="2000"
+                    :disabled="!!pendingClose"
+                /></label>
+                <ElButton
+                  :disabled="busy || active"
+                  @click="finishTask('report-outcome')"
+                  >本人报告已恢复</ElButton
+                ><ElButton
+                  :disabled="busy || active"
+                  @click="finishTask('close')"
+                  >结束诊断</ElButton
+                ><ElButton
+                  :disabled="busy || active"
+                  @click="finishTask('cancel')"
+                  >取消任务</ElButton
+                >
+                <p v-if="task.outcomeNote">{{ task.outcomeNote }}</p>
+              </template>
+            </section>
+            <ElButton :disabled="busy" @click="refreshRun"
+              >查看最新状态</ElButton
+            >
+          </details>
+          <details>
+            <summary>历史运行</summary>
+            <ul>
+              <li v-for="value in turns" :key="value.id">
+                <ElButton
+                  link
+                  :disabled="
+                    selectionLocked ||
+                    active ||
+                    value.taskId !== (task?.id ?? null)
+                  "
+                  @click="
+                    run(async () => {
+                      current = await getRun(value.id, signal)
+                    })
+                  "
+                  >{{ statusNames[value.status] }} ·
+                  {{ value.question }}</ElButton
+                >
+              </li>
+            </ul>
+            <ElButton
+              :disabled="turnPage === 1 || busy"
+              @click="turnPagePrevious"
+              >上一页运行</ElButton
             ><ElButton
-              :disabled="busy || !current.structuredResult?.proposedRecord"
-              @click="makeDraft('ADD_RECORD')"
-              >形成处理记录草稿</ElButton
-            ><ElButton
-              :disabled="busy || !current.structuredResult?.proposedResolution"
-              @click="makeDraft('RESOLVE_TICKET')"
-              >形成解决建议草稿</ElButton
-            ><label
-              >下次跟进时间<ElInput
-                v-model="draftFollowUp"
-                type="datetime-local"
-                :disabled="busy || !!pendingDraft" /></label
-            ><ElButton
+              :disabled="BigInt(turnPage * 10) >= BigInt(turnTotal) || busy"
+              @click="turnPageNext"
+              >下一页运行</ElButton
+            >
+          </details>
+          <details v-if="task">
+            <summary>诊断事实、环境与交接</summary>
+            <section
+              v-if="
+                !ticket && task.status === 'HANDED_OFF' && task.handoverTicketId
+              "
+            >
+              <h3>为已交接工单预约上门</h3>
+              <p>工单须已受理并填写服务地点，确认时重新核验时段和容量。</p>
+              <ElButton :disabled="busy" @click="readSlots()"
+                >读取可预约时段</ElButton
+              >
+              <ElSelect
+                v-model="selectedSlot"
+                :disabled="busy || !!pendingDraft"
+                placeholder="选择上门时段"
+              >
+                <ElOption
+                  v-for="slot in availableSlots"
+                  :key="slot.id"
+                  :value="slot.id"
+                  :label="`${slot.serviceAreaCode} · ${new Date(slot.startsAt).toLocaleString()} · 余量 ${slot.capacity - slot.reservedCount}`"
+                />
+              </ElSelect>
+              <ElButton
+                :disabled="busy || slotPage === 1"
+                @click="readSlots(slotPage - 1)"
+                >上一页时段</ElButton
+              >
+              <ElButton
+                :disabled="busy || BigInt(slotPage * 10) >= BigInt(slotTotal)"
+                @click="readSlots(slotPage + 1)"
+                >下一页时段</ElButton
+              >
+              <ElButton
+                :disabled="busy || !selectedSlot"
+                @click="makeDraft('BOOK_ONSITE')"
+                >形成预约草稿</ElButton
+              >
+            </section>
+            <h3>诊断事实与本人确认</h3>
+            <ElButton
+              v-if="!ticket"
               :disabled="
                 busy ||
-                !draftFollowUp ||
-                !current.structuredResult?.checks.some(
-                  (item) => item.checkKind === 'CLARIFICATION',
-                )
+                active ||
+                confirmed.length === 0 ||
+                task.status === 'HANDED_OFF'
               "
-              @click="makeDraft('REQUEST_INFORMATION')"
-              >形成报障人补充请求草稿</ElButton
-            ></template
-          ><ElButton v-if="pendingDraft" :disabled="busy" @click="recoverDraft"
-            >核对原草稿</ElButton
-          ></template
-        >
-        <section v-if="!active">
-          <h4>本人的运行评价</h4>
-          <p>评价仅本人可见；采纳情况请按实际填写。</p>
-          <ElButton :disabled="busy" @click="run(readFeedback)"
-            >重新读取已保存评价</ElButton
-          >
-          <label
-            >采纳情况<ElSelect
-              v-model="feedbackAdoption"
-              :disabled="!feedbackReady || !!pendingFeedback"
+              @click="makeDraft('CREATE_TICKET')"
+              >用本人确认事实形成建单草稿</ElButton
             >
-              <ElOption value="NOT_USED" label="尚未使用" />
-              <ElOption value="ACCEPTED" label="直接采纳" />
-              <ElOption value="MODIFIED" label="修改后采纳" />
-              <ElOption value="REJECTED" label="未采纳" /> </ElSelect
-          ></label>
-          <label
-            >无帮助原因<ElSelect
-              v-model="feedbackCategory"
-              :disabled="!feedbackReady || !!pendingFeedback"
+            <ElButton v-if="pendingDraft" :disabled="busy" @click="recoverDraft"
+              >核对原草稿</ElButton
             >
-              <ElOption value="INCORRECT" label="内容错误" />
-              <ElOption value="IRRELEVANT" label="与问题无关" />
-              <ElOption value="MISSING_CONTEXT" label="缺少上下文" />
-              <ElOption value="UNSUPPORTED" label="缺少证据支持" />
-              <ElOption value="OTHER" label="其他" /> </ElSelect
-          ></label>
-          <label
-            >反馈说明<ElInput
-              v-model="feedbackComment"
-              maxlength="2000"
-              :disabled="!feedbackReady || !!pendingFeedback"
-          /></label>
-          <ElButton
-            v-if="pendingFeedback"
-            :disabled="busy"
-            @click="rate(pendingFeedback.body.rating === 'HELPFUL')"
-            >按原评价重试</ElButton
-          >
-          <template v-else>
-            <ElButton :disabled="busy || !feedbackReady" @click="rate(true)"
-              >有帮助</ElButton
+            <ul>
+              <li v-for="value in facts" :key="value.id">
+                <ElTag>{{ sourceNames[value.sourceType] }}</ElTag>
+                {{ factKindNames[value.factKind] }} ·
+                {{
+                  { ASSERT: '记录', CORRECT: '更正', RETRACT: '撤回' }[
+                    value.operation
+                  ]
+                }}
+                <span v-if="!value.active">已被更正或撤回</span>
+                <span v-if="value.historicalEnvironment">旧环境待复核</span>
+                <p class="preserve">
+                  {{ value.statement ?? '来源已失效，正文隐藏' }}
+                </p>
+                <ElTag
+                  v-for="condition in value.reportedConditions"
+                  :key="condition"
+                  type="warning"
+                >
+                  {{ safetyConditionNames[condition] }}
+                </ElTag>
+                <label
+                  v-if="
+                    !ticket &&
+                    value.sourceType === 'USER_REPORT' &&
+                    value.active &&
+                    !value.historicalEnvironment &&
+                    !value.sourcesHidden
+                  "
+                  ><input
+                    v-model="confirmed"
+                    type="checkbox"
+                    :value="value.id"
+                  />确认此反馈可用于交接草稿</label
+                >
+              </li>
+            </ul>
+            <ElButton
+              :disabled="factPage === 1 || busy"
+              @click="factPagePrevious"
+              >上一页事实</ElButton
+            ><ElButton
+              :disabled="BigInt(factPage * 10) >= BigInt(factTotal) || busy"
+              @click="factPageNext"
+              >下一页事实</ElButton
             >
-            <ElButton :disabled="busy || !feedbackReady" @click="rate(false)"
-              >无帮助</ElButton
-            >
-          </template>
-          <p v-if="feedback">
-            已保存：{{ feedback.rating === 'HELPFUL' ? '有帮助' : '无帮助' }} ·
-            版本 {{ feedback.rowVersion }}
-          </p>
-        </section>
-      </article>
-      <details>
-        <summary>历史运行</summary>
-        <ul>
-          <li v-for="value in turns" :key="value.id">
-            <ElButton link @click="current = value"
-              >{{ statusNames[value.status] }} · {{ value.question }}</ElButton
-            >
-          </li>
-        </ul>
-        <ElButton :disabled="turnPage === 1 || busy" @click="turnPagePrevious"
-          >上一页运行</ElButton
-        ><ElButton
-          :disabled="BigInt(turnPage * 10) >= BigInt(turnTotal) || busy"
-          @click="turnPageNext"
-          >下一页运行</ElButton
-        >
-      </details>
-      <section v-if="task" class="panel">
-        <section
-          v-if="
-            !ticket && task.status === 'HANDED_OFF' && task.handoverTicketId
-          "
-        >
-          <h3>为已交接工单预约上门</h3>
-          <p>工单须已受理并填写服务地点，确认时重新核验时段和容量。</p>
-          <ElButton :disabled="busy" @click="readSlots()"
-            >读取可预约时段</ElButton
-          >
-          <ElSelect
-            v-model="selectedSlot"
-            :disabled="busy || !!pendingDraft"
-            placeholder="选择上门时段"
-          >
-            <ElOption
-              v-for="slot in availableSlots"
-              :key="slot.id"
-              :value="slot.id"
-              :label="`${slot.serviceAreaCode} · ${new Date(slot.startsAt).toLocaleString()} · 余量 ${slot.capacity - slot.reservedCount}`"
-            />
-          </ElSelect>
-          <ElButton
-            :disabled="busy || slotPage === 1"
-            @click="readSlots(slotPage - 1)"
-            >上一页时段</ElButton
-          >
-          <ElButton
-            :disabled="busy || BigInt(slotPage * 10) >= BigInt(slotTotal)"
-            @click="readSlots(slotPage + 1)"
-            >下一页时段</ElButton
-          >
-          <ElButton
-            :disabled="busy || !selectedSlot"
-            @click="makeDraft('BOOK_ONSITE')"
-            >形成预约草稿</ElButton
-          >
-        </section>
-        <h3>诊断事实与本人确认</h3>
-        <ElButton
-          v-if="!ticket"
-          :disabled="
-            busy ||
-            active ||
-            confirmed.length === 0 ||
-            task.status === 'HANDED_OFF'
-          "
-          @click="makeDraft('CREATE_TICKET')"
-          >用本人确认事实形成建单草稿</ElButton
-        >
-        <ElButton v-if="pendingDraft" :disabled="busy" @click="recoverDraft"
-          >核对原草稿</ElButton
-        >
-        <ul>
-          <li v-for="value in facts" :key="value.id">
-            <ElTag>{{ sourceNames[value.sourceType] }}</ElTag>
-            {{ factKindNames[value.factKind] }} ·
-            {{
-              { ASSERT: '记录', CORRECT: '更正', RETRACT: '撤回' }[
-                value.operation
-              ]
-            }}
-            <span v-if="!value.active">已被更正或撤回</span>
-            <span v-if="value.historicalEnvironment">旧环境待复核</span>
-            <p class="preserve">
-              {{ value.statement ?? '来源已失效，正文隐藏' }}
-            </p>
-            <ElTag
-              v-for="condition in value.reportedConditions"
-              :key="condition"
-              type="warning"
-            >
-              {{ safetyConditionNames[condition] }}
-            </ElTag>
-            <label
-              v-if="
-                !ticket &&
-                value.sourceType === 'USER_REPORT' &&
-                value.active &&
-                !value.historicalEnvironment &&
-                !value.sourcesHidden
-              "
-              ><input
-                v-model="confirmed"
-                type="checkbox"
+            <ElSelect v-model="factAction" :disabled="active"
+              ><ElOption value="ASSERT" label="追加本人反馈" /><ElOption
+                value="CORRECT"
+                label="更正原事实" /><ElOption
+                value="RETRACT"
+                label="撤回原事实" /></ElSelect
+            ><ElSelect v-model="factKind" :disabled="active"
+              ><ElOption value="OBSERVATION" label="本人观察或反馈" /><ElOption
+                value="ACTION_REPORT"
+                label="本人明确报告已执行" /></ElSelect
+            ><ElSelect
+              v-if="factAction !== 'ASSERT'"
+              v-model="factId"
+              :disabled="active"
+              placeholder="选择同会话前驱事实"
+              ><ElOption
+                v-for="value in facts.filter(
+                  (value) => value.active && value.factKind === factKind,
+                )"
+                :key="value.id"
                 :value="value.id"
-              />确认此反馈可用于交接草稿</label
-            >
-          </li>
-        </ul>
-        <ElButton :disabled="factPage === 1 || busy" @click="factPagePrevious"
-          >上一页事实</ElButton
-        ><ElButton
-          :disabled="BigInt(factPage * 10) >= BigInt(factTotal) || busy"
-          @click="factPageNext"
-          >下一页事实</ElButton
-        >
-        <ElSelect v-model="factAction" :disabled="active"
-          ><ElOption value="ASSERT" label="追加本人反馈" /><ElOption
-            value="CORRECT"
-            label="更正原事实" /><ElOption
-            value="RETRACT"
-            label="撤回原事实" /></ElSelect
-        ><ElSelect v-model="factKind" :disabled="active"
-          ><ElOption value="OBSERVATION" label="本人观察或反馈" /><ElOption
-            value="ACTION_REPORT"
-            label="本人明确报告已执行" /></ElSelect
-        ><ElSelect
-          v-if="factAction !== 'ASSERT'"
-          v-model="factId"
-          :disabled="active"
-          placeholder="选择同会话前驱事实"
-          ><ElOption
-            v-for="value in facts.filter(
-              (value) => value.active && value.factKind === factKind,
-            )"
-            :key="value.id"
-            :value="value.id"
-            :label="value.statement ?? '受限事实'" /></ElSelect
-        ><ElInput
-          v-model="statement"
-          :disabled="active"
-          type="textarea"
-          maxlength="2000"
-          placeholder="更正或撤回请写明原因"
-        />
-        <label v-if="factKind === 'OBSERVATION' && factAction !== 'RETRACT'">
-          明确需要停止排查的情况（仅勾选实际遇到的情况）
-          <ElSelect
-            v-model="reportedConditions"
-            multiple
-            :disabled="active || !!pendingFact"
-          >
-            <ElOption
-              v-for="(label, code) in safetyConditionNames"
-              :key="code"
-              :value="code"
-              :label="label"
+                :label="value.statement ?? '受限事实'" /></ElSelect
+            ><ElInput
+              v-model="statement"
+              :disabled="active"
+              type="textarea"
+              maxlength="2000"
+              placeholder="更正或撤回请写明原因"
             />
-          </ElSelect>
-        </label>
-        <ElButton :disabled="busy || active || !statement" @click="recordFact()"
-          >按事实版本追加记录</ElButton
-        >
-        <template v-if="!ticket && mode !== 'CONSULT'">
-          <label v-if="!task.serviceItemId"
-            >确认支持项目
-            <ElSelect
-              v-model="serviceItemId"
-              clearable
-              :disabled="active || !!pendingContext"
+            <label
+              v-if="factKind === 'OBSERVATION' && factAction !== 'RETRACT'"
             >
-              <ElOption
-                v-for="row in services"
-                :key="row.item.id"
-                :label="row.item.serviceName"
-                :value="row.item.id"
-              />
-            </ElSelect>
-          </label>
-          <SupportContextFields v-model="context" :disabled="active" /><ElButton
-            :disabled="busy || active"
-            @click="recordFact(true)"
-            >明确更新问题环境</ElButton
-          ></template
-        >
-        <p v-else>
-          技术会话的项目、设备和环境以当前工单为准，请通过工单动作修改。
-        </p>
-      </section>
+              明确需要停止排查的情况（仅勾选实际遇到的情况）
+              <ElSelect
+                v-model="reportedConditions"
+                multiple
+                :disabled="active || !!pendingFact"
+              >
+                <ElOption
+                  v-for="(label, code) in safetyConditionNames"
+                  :key="code"
+                  :value="code"
+                  :label="label"
+                />
+              </ElSelect>
+            </label>
+            <ElButton
+              :disabled="busy || active || !statement"
+              @click="recordFact()"
+              >保存补充说明</ElButton
+            >
+            <template v-if="!ticket && mode !== 'CONSULT'">
+              <label v-if="!task.serviceItemId"
+                >确认支持项目
+                <ElSelect
+                  v-model="serviceItemId"
+                  filterable
+                  clearable
+                  :disabled="active || !!pendingContext"
+                >
+                  <ElOption
+                    v-for="row in services"
+                    :key="row.item.id"
+                    :label="row.item.serviceName"
+                    :value="row.item.id"
+                  />
+                </ElSelect>
+              </label>
+              <SupportContextFields
+                v-model="context"
+                :disabled="active"
+              /><ElButton :disabled="busy || active" @click="recordFact(true)"
+                >保存环境信息</ElButton
+              ></template
+            >
+            <p v-else>
+              技术会话的项目、设备和环境以当前工单为准，请通过工单动作修改。
+            </p>
+          </details>
+        </div>
+      </ElDrawer>
       <section v-if="draft" class="panel">
         <h3>
           待人工确认草稿 · 修订 {{ draft.revisionNumber }} · {{ draft.status }}
@@ -1676,3 +1907,216 @@ function factPageNext() {
     </template>
   </section>
 </template>
+<style scoped>
+.assistant-workspace {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+.assistant-heading,
+.chat-actions,
+.composer-actions,
+.topic-list,
+.status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.assistant-heading {
+  justify-content: space-between;
+  gap: 10px;
+}
+.assistant-heading :is(h1, h2) {
+  font-size: clamp(20px, 2.2vw, 25px);
+  margin: 0;
+  letter-spacing: -0.035em;
+}
+.chat-title {
+  min-width: 0;
+  flex: 1;
+}
+.chat-title p {
+  color: var(--desk-muted);
+  font-size: 14px;
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
+.chat-thread {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.assistant-workspace:not(.new-chat, .ticket-assistant) .chat-thread {
+  min-height: min(44svh, 390px);
+  padding-top: 16px;
+}
+.chat-actions {
+  gap: 2px;
+}
+.chat-actions :deep(.el-button),
+.topic-list :deep(.el-button),
+.composer-actions :deep(.el-button) {
+  margin: 0;
+}
+.chat-actions :deep(.el-button) {
+  padding-inline: 11px;
+}
+.chat-welcome {
+  padding: clamp(38px, 10vh, 105px) 0 5px;
+  text-align: center;
+}
+.welcome-mark {
+  --mark-size: 54px;
+  box-shadow: 0 5px 16px #57479a1c;
+}
+.chat-welcome h2 {
+  font-size: clamp(23px, 3.1vw, 35px);
+  margin: 16px 0 7px;
+  line-height: 1.35;
+  letter-spacing: -0.04em;
+}
+.chat-welcome p,
+.room-prompt {
+  color: var(--desk-muted);
+  margin: 0;
+}
+.topic-list {
+  justify-content: center;
+  gap: 9px;
+}
+.topic-list :deep(.el-button) {
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 400;
+}
+.topic-list :deep(.el-button:hover) {
+  color: var(--desk-accent-text);
+  background: var(--desk-accent-soft);
+}
+.chat-composer {
+  padding: 12px 14px;
+  background: var(--desk-paper);
+  border: 1px solid #d8d3e2;
+  border-radius: 23px;
+  box-shadow: 0 5px 24px #4740600c;
+}
+.chat-composer:focus-within {
+  border-color: var(--desk-accent);
+  box-shadow: 0 0 0 3px #66549415;
+}
+.chat-composer :deep(textarea.el-textarea__inner) {
+  box-shadow: none;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.65;
+  padding: 4px 5px;
+}
+.composer-actions {
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
+.composer-actions :deep(.el-button--primary) {
+  border-radius: 999px;
+  padding-inline: 21px;
+}
+.mode-choice {
+  margin: 0 auto 0 0;
+}
+.mode-choice select {
+  background: var(--desk-rail);
+  border: 0;
+  color: var(--desk-muted);
+  border-radius: 12px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.room-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.context-picker,
+.drawer-content details,
+.reply-status > details {
+  border: 1px solid var(--desk-border);
+  background: white;
+  border-radius: 16px;
+  padding: 11px 15px;
+  min-width: 0;
+}
+.drawer-content {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.drawer-content h3,
+.drawer-content p:first-child {
+  margin: 0;
+}
+.drawer-content summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.drawer-content details[open] > summary,
+.context-picker[open] > summary {
+  margin-bottom: 12px;
+}
+.history-item {
+  text-align: start;
+  border: 0;
+  border-radius: 13px;
+  background: var(--desk-rail);
+  color: var(--desk-text);
+  font: inherit;
+  cursor: pointer;
+  padding: 12px 16px;
+}
+.history-item:hover,
+.history-item[aria-current='true'] {
+  background: var(--desk-accent-soft);
+  color: var(--desk-accent-text);
+}
+.reply-status:empty,
+.reply-status:not(:has(> *)) {
+  display: none;
+}
+.reply-mark {
+  --mark-size: 28px;
+}
+.status-line,
+.room-prompt {
+  font-size: 14px;
+}
+.room-prompt {
+  padding: 10px 0 0;
+}
+.ticket-assistant .chat-welcome {
+  padding: 22px 0 0;
+}
+.ticket-assistant .chat-welcome h2 {
+  font-size: 21px;
+}
+@media (max-width: 600px) {
+  .chat-actions {
+    gap: 0;
+  }
+  .assistant-workspace {
+    gap: 13px;
+  }
+  .chat-welcome {
+    padding-top: 36px;
+  }
+  .topic-list {
+    gap: 6px;
+  }
+  .topic-list :deep(.el-button) {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+}
+</style>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElButton, ElInput, ElAlert } from 'element-plus'
 import { changePassword } from '../../api/auth/authApi'
 import { useAuthStore } from '../../stores/authStore'
 import { useOperation } from '../../composables/useOperation'
+const route = useRoute()
 const current = ref(''),
   next = ref(''),
   confirm = ref('')
@@ -28,7 +29,10 @@ function submit() {
     next.value = ''
     confirm.value = ''
     auth.clear()
-    await router.replace('/login')
+    await router.replace({
+      name: 'login',
+      query: { roomId: route.query.roomId, entry: route.query.entry },
+    })
   })
 }
 </script>

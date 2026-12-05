@@ -108,6 +108,7 @@ export function ticketEvent(v: unknown) {
   return {
     id: identifier(o.id),
     sequenceNumber: decimal(o.sequenceNumber),
+    actorId: nullable(identifier)(o.actorId ?? null),
     eventType: text(o.eventType),
     visibility: choices('PUBLIC', 'INTERNAL')(o.visibility),
     content: nullable(text)(o.content),
@@ -118,7 +119,11 @@ export function ticketEvent(v: unknown) {
 export type TicketEvent = ReturnType<typeof ticketEvent>
 export function detail(v: unknown) {
   const o = record(v)
-  return { ticket: ticket(o.ticket), events: array(ticketEvent)(o.events) }
+  return {
+    ticket: ticket(o.ticket),
+    events: array(ticketEvent)(o.events),
+    requesterTaskId: nullable(identifier)(o.requesterTaskId ?? null),
+  }
 }
 export function receipt(v: unknown) {
   const o = record(v)

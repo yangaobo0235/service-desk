@@ -13,9 +13,7 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import java.util.function.Supplier;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yangaobo.servicedesk.api.user.dto.IdentityDTO;
 import com.yangaobo.servicedesk.common.base.PageVO;
 import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
@@ -51,10 +49,10 @@ public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,Te
         String school = SupportAuthorization.customer(actor, form.getCustomerId());
         if (management) SupportAuthorization.agent(actor, school);
         String status = management ? form.getStatus() : "ACTIVE";
-        var query = new LambdaQueryWrapper<TeachingSpaceEntity>().eq(TeachingSpaceEntity::getSchoolId,school)
-                .eq(status != null, TeachingSpaceEntity::getStatus, status).orderByAsc(TeachingSpaceEntity::getRoomCode);
-        var page = baseMapper.selectPage(new Page<>(form.getPageNum(),form.getPageSize()), query);
-        return PageVO.of(page.getRecords().stream().map(TeachingSpaceVO::of).toList(), page.getTotal(), form);
+        long total = baseMapper.countSpaces(school, status);
+        var records = baseMapper.listSpaces(school, status, form.getPageSize(), form.offset())
+                .stream().map(TeachingSpaceVO::of).toList();
+        return PageVO.of(records, total, form);
     }
     /** {@inheritDoc} */
     @Override

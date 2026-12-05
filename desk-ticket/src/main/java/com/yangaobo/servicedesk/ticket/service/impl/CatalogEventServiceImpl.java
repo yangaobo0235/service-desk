@@ -1,6 +1,5 @@
 package com.yangaobo.servicedesk.ticket.service.impl;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.DeviceMapper;
@@ -109,8 +108,13 @@ public class CatalogEventServiceImpl extends ServiceImpl<CatalogEventMapper, Cat
     public PageVO<ServiceEventVO> events(
             IdentityDTO actor, ServiceEventsForm form) {
         SupportAuthorization.administrator(actor);
-        long total = baseMapper.countEvents(form.getId());
-        var records = baseMapper.listEvents(form.getId(), form.getPageSize(), form.offset())
+        return eventPage(form, "SERVICE");
+    }
+
+    /** 在调用方完成授权后按目标类型读取审计页。 */
+    private PageVO<ServiceEventVO> eventPage(ServiceEventsForm form, String resource) {
+        long total = baseMapper.countEvents(resource, form.getId());
+        var records = baseMapper.listEvents(resource, form.getId(), form.getPageSize(), form.offset())
                 .stream().map(TicketViews::of).toList();
         return PageVO.of(records, total, form);
     }
@@ -118,20 +122,15 @@ public class CatalogEventServiceImpl extends ServiceImpl<CatalogEventMapper, Cat
     /** {@inheritDoc} */
     @Override
     public PageVO<ServiceEventVO> resourceEvents(IdentityDTO actor, ServiceEventsForm form, boolean room) {
-        var query = new LambdaQueryWrapper<CatalogEventEntity>();
         if (room) {
             var target = spaces.selectById(form.getId());
             if (target == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
             SupportAuthorization.agent(actor, target.getSchoolId());
-            query.eq(CatalogEventEntity::getRoomId, target.getId());
         } else {
             var target = devices.selectById(form.getId());
             if (target == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);
             SupportAuthorization.agent(actor, target.getCustomerId());
-            query.eq(CatalogEventEntity::getDeviceId, target.getId());
         }
-        query.orderByAsc(CatalogEventEntity::getCreatedAt, CatalogEventEntity::getId);
-        var page = baseMapper.selectPage(new Page<>(form.getPageNum(), form.getPageSize()), query);
-        return PageVO.of(page.getRecords().stream().map(TicketViews::of).toList(),page.getTotal(),form);
+        return eventPage(form, room ? "ROOM" : "DEVICE");
     }
 }

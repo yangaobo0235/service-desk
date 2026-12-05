@@ -209,7 +209,7 @@ function roleLabel(roles: Role[]) {
       角色与学校范围由后端即时核验，变更会使旧会话失效。最后一名有效管理员不能被停用或移除。
     </p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false" />
-    <form class="toolbar" @submit.prevent="search">
+    <form class="toolbar query-bar" @submit.prevent="search">
       <ElInput v-model="keyword" placeholder="名称或账号关键字" /><ElButton
         native-type="submit"
         :loading="busy"
@@ -236,7 +236,9 @@ function roleLabel(roles: Role[]) {
                 </td>
                 <td>{{ org.organizationCode }}</td>
                 <td>
-                  {{ org.organizationType === 'CUSTOMER' ? '客户' : '服务商' }}
+                  {{
+                    org.organizationType === 'CUSTOMER' ? '学校' : '服务单位'
+                  }}
                   / {{ org.status === 'ACTIVE' ? '启用' : '停用' }}
                 </td>
                 <td>
@@ -258,33 +260,36 @@ function roleLabel(roles: Role[]) {
             >下一页</ElButton
           >
         </div>
-        <form class="card" @submit.prevent="saveOrg">
-          <h2>{{ selectedOrg ? '更新组织' : '新增学校主体' }}</h2>
-          <label
-            >组织代码<ElInput
-              v-model="orgCode"
-              :disabled="!!selectedOrg"
-              required
-              maxlength="64" /></label
-          ><label
-            >组织名称<ElInput
-              v-model="orgName"
-              required
-              maxlength="100" /></label
-          ><label v-if="selectedOrg"
-            >状态<ElSelect v-model="orgStatus"
-              ><ElOption value="ACTIVE" label="启用" /><ElOption
-                value="DISABLED"
-                label="停用" /></ElSelect></label
-          ><label v-if="selectedOrg"
-            >原因<ElInput v-model="reason" required maxlength="500"
-          /></label>
-          <div class="toolbar">
-            <ElButton type="primary" native-type="submit" :loading="busy"
-              >确认保存</ElButton
-            ><ElButton @click="clearOrg">新建 / 清空</ElButton>
-          </div>
-        </form></ElTabPane
+        <details class="card editor-disclosure" :open="!!selectedOrg">
+          <summary>{{ selectedOrg ? '编辑学校组织' : '新增学校组织' }}</summary>
+          <form class="account-editor" @submit.prevent="saveOrg">
+            <h2>{{ selectedOrg ? '更新组织' : '新增学校主体' }}</h2>
+            <label
+              >组织代码<ElInput
+                v-model="orgCode"
+                :disabled="!!selectedOrg"
+                required
+                maxlength="64" /></label
+            ><label
+              >组织名称<ElInput
+                v-model="orgName"
+                required
+                maxlength="100" /></label
+            ><label v-if="selectedOrg"
+              >状态<ElSelect v-model="orgStatus"
+                ><ElOption value="ACTIVE" label="启用" /><ElOption
+                  value="DISABLED"
+                  label="停用" /></ElSelect></label
+            ><label v-if="selectedOrg"
+              >原因<ElInput v-model="reason" required maxlength="500"
+            /></label>
+            <div class="toolbar">
+              <ElButton type="primary" native-type="submit" :loading="busy"
+                >确认保存</ElButton
+              ><ElButton @click="clearOrg">新建 / 清空</ElButton>
+            </div>
+          </form>
+        </details></ElTabPane
       ><ElTabPane label="账号与范围" name="accounts"
         ><div class="card table-scroll">
           <table>
@@ -332,99 +337,108 @@ function roleLabel(roles: Role[]) {
             >下一页</ElButton
           >
         </div>
-        <form class="card" @submit.prevent="saveAccount">
-          <h2>
-            {{
-              selectedAccount ? `管理 ${selectedAccount.username}` : '新增账号'
-            }}
-          </h2>
-          <label v-if="selectedAccount"
-            >管理动作<ElSelect v-model="accountAction"
-              ><ElOption value="update" label="姓名与组织调动" /><ElOption
-                value="roles"
-                label="设置角色" /><ElOption
-                value="scopes"
-                label="设置学校范围" /><ElOption
-                value="status"
-                :label="
-                  selectedAccount.status === 'ACTIVE' ? '停用账号' : '启用账号'
-                " /><ElOption
-                value="password"
-                label="重置密码" /></ElSelect></label
-          ><template v-if="!selectedAccount || accountAction === 'update'"
-            ><label
-              >归属组织<ElSelect
-                v-model="accountForm.organizationId"
-                @change="changeOrganization"
+        <details class="card editor-disclosure" :open="!!selectedAccount">
+          <summary>
+            {{ selectedAccount ? '编辑账号与范围' : '新增账号与范围' }}
+          </summary>
+          <form class="account-editor" @submit.prevent="saveAccount">
+            <h2>
+              {{
+                selectedAccount
+                  ? `管理 ${selectedAccount.username}`
+                  : '新增账号'
+              }}
+            </h2>
+            <label v-if="selectedAccount"
+              >管理动作<ElSelect v-model="accountAction"
+                ><ElOption value="update" label="姓名与组织调动" /><ElOption
+                  value="roles"
+                  label="设置角色" /><ElOption
+                  value="scopes"
+                  label="设置学校范围" /><ElOption
+                  value="status"
+                  :label="
+                    selectedAccount.status === 'ACTIVE'
+                      ? '停用账号'
+                      : '启用账号'
+                  " /><ElOption
+                  value="password"
+                  label="重置密码" /></ElSelect></label
+            ><template v-if="!selectedAccount || accountAction === 'update'"
+              ><label
+                >归属组织<ElSelect
+                  v-model="accountForm.organizationId"
+                  @change="changeOrganization"
+                  ><ElOption
+                    v-for="org in organizations"
+                    :key="org.id"
+                    :value="org.id"
+                    :label="org.organizationName" /></ElSelect></label
+              ><label v-if="!selectedAccount"
+                >登录账号<ElInput
+                  v-model="accountForm.username"
+                  maxlength="64"
+                  autocomplete="off"
+                  required /></label
+              ><label
+                >姓名<ElInput
+                  v-model="accountForm.displayName"
+                  maxlength="100"
+                  required /></label></template
+            ><label v-if="!selectedAccount"
+              >初始密码<ElInput
+                v-model="accountForm.initialPassword"
+                type="password"
+                autocomplete="new-password"
+                required /></label
+            ><label v-if="!selectedAccount || accountAction === 'roles'"
+              >角色<ElSelect v-model="accountForm.roles" multiple
                 ><ElOption
-                  v-for="org in organizations"
+                  v-for="[value, label] in allowedRoles"
+                  :key="value"
+                  :value="value"
+                  :label="label" /></ElSelect></label
+            ><ElButton
+              v-if="
+                selectedType === 'SERVICE_PROVIDER' &&
+                (!selectedAccount || accountAction === 'roles')
+              "
+              :disabled="busy"
+              @click="accountForm.roles = [...STAFF_ROLES]"
+              >选中全部服务商角色</ElButton
+            ><label v-if="selectedAccount && accountAction === 'scopes'"
+              >学校范围<ElSelect
+                v-model="customerIds"
+                multiple
+                filterable
+                allow-create
+                placeholder="选择学校，或输入32位学校主体标识"
+                ><ElOption
+                  v-for="org in customers"
                   :key="org.id"
                   :value="org.id"
                   :label="org.organizationName" /></ElSelect></label
-            ><label v-if="!selectedAccount"
-              >登录账号<ElInput
-                v-model="accountForm.username"
-                maxlength="64"
-                autocomplete="off"
+            ><label v-if="selectedAccount && accountAction === 'password'"
+              >新密码<ElInput
+                v-model="newPassword"
+                type="password"
+                autocomplete="new-password"
                 required /></label
-            ><label
-              >姓名<ElInput
-                v-model="accountForm.displayName"
-                maxlength="100"
-                required /></label></template
-          ><label v-if="!selectedAccount"
-            >初始密码<ElInput
-              v-model="accountForm.initialPassword"
-              type="password"
-              autocomplete="new-password"
-              required /></label
-          ><label v-if="!selectedAccount || accountAction === 'roles'"
-            >角色<ElSelect v-model="accountForm.roles" multiple
-              ><ElOption
-                v-for="[value, label] in allowedRoles"
-                :key="value"
-                :value="value"
-                :label="label" /></ElSelect></label
-          ><ElButton
-            v-if="
-              selectedType === 'SERVICE_PROVIDER' &&
-              (!selectedAccount || accountAction === 'roles')
-            "
-            :disabled="busy"
-            @click="accountForm.roles = [...STAFF_ROLES]"
-            >选中全部服务商角色</ElButton
-          ><label v-if="selectedAccount && accountAction === 'scopes'"
-            >学校范围<ElSelect
-              v-model="customerIds"
-              multiple
-              filterable
-              allow-create
-              placeholder="选择客户，或输入32位学校主体标识"
-              ><ElOption
-                v-for="org in customers"
-                :key="org.id"
-                :value="org.id"
-                :label="org.organizationName" /></ElSelect></label
-          ><label v-if="selectedAccount && accountAction === 'password'"
-            >新密码<ElInput
-              v-model="newPassword"
-              type="password"
-              autocomplete="new-password"
-              required /></label
-          ><label v-if="selectedAccount"
-            >变更原因<ElInput v-model="reason" required maxlength="500"
-          /></label>
-          <p v-if="selectedAccount && accountAction === 'status'">
-            将{{
-              selectedAccount.status === 'ACTIVE' ? '停用' : '启用'
-            }}此账号，请确认业务影响。
-          </p>
-          <div class="toolbar">
-            <ElButton type="primary" native-type="submit" :loading="busy"
-              >确认执行</ElButton
-            ><ElButton @click="clearAccount">新建 / 清空</ElButton>
-          </div>
-        </form></ElTabPane
+            ><label v-if="selectedAccount"
+              >变更原因<ElInput v-model="reason" required maxlength="500"
+            /></label>
+            <p v-if="selectedAccount && accountAction === 'status'">
+              将{{
+                selectedAccount.status === 'ACTIVE' ? '停用' : '启用'
+              }}此账号，请确认业务影响。
+            </p>
+            <div class="toolbar">
+              <ElButton type="primary" native-type="submit" :loading="busy"
+                >确认执行</ElButton
+              ><ElButton @click="clearAccount">新建 / 清空</ElButton>
+            </div>
+          </form>
+        </details></ElTabPane
       ></ElTabs
     >
   </main>

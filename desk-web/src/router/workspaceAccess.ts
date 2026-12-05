@@ -34,28 +34,31 @@ export function hasWorkspaceAccess(
 export const WORKSPACE_SECTIONS = [
   {
     id: 'home',
-    title: '工作台',
-    customerTitle: '获取帮助',
-    entries: ['home', 'report', 'diagnosis'],
+    title: '值班处置',
+    customerTitle: '教学服务',
+    entries: ['home', 'diagnosis', 'knowledge', 'my-services'],
   },
   {
     id: 'tickets',
-    title: '工单中心',
-    customerTitle: '我的工单',
-    entries: ['tickets', 'assigned-tickets'],
+    title: '工单跟进',
+    customerTitle: '我的服务',
+    entries: ['tickets', 'assigned-tickets', 'notifications'],
   },
   {
     id: 'service',
-    title: '客户服务',
-    entries: ['support-admin', 'assets', 'onsite-slots'],
+    title: '教学资源',
+    entries: ['assets', 'support-admin', 'onsite-slots'],
   },
-  { id: 'my-services', title: '服务范围', entries: ['my-services'] },
   {
     id: 'knowledge-admin',
-    title: '知识管理',
-    entries: ['knowledge-admin', 'knowledge-index', 'knowledge-audit'],
+    title: '知识与质量',
+    entries: [
+      'knowledge-admin',
+      'knowledge-index',
+      'knowledge-audit',
+      'evaluation',
+    ],
   },
-  { id: 'knowledge', title: '帮助知识', entries: ['knowledge'] },
   {
     id: 'identity-admin',
     title: '系统管理',

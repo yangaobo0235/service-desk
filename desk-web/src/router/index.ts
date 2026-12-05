@@ -27,8 +27,8 @@ const workspace: RouteRecordRaw[] = [
     name: 'home',
     component: () => import('../views/HomeView.vue'),
     meta: {
-      title: '工作台',
-      customerTitle: '获取帮助',
+      title: '值班概览',
+      roles: ['SERVICE_AGENT', 'TECHNICIAN'],
     },
   },
   {
@@ -44,6 +44,7 @@ const workspace: RouteRecordRaw[] = [
     meta: {
       title: '服务范围',
       roles: ['CUSTOMER_USER'],
+      section: 'home',
     },
   },
   {
@@ -51,7 +52,7 @@ const workspace: RouteRecordRaw[] = [
     name: 'tickets',
     component: () => import('../views/ticket/TicketListView.vue'),
     meta: {
-      title: '工单中心',
+      title: '值班队列',
       customerTitle: '我的工单',
       roles: TICKET_ROLES,
     },
@@ -77,14 +78,14 @@ const workspace: RouteRecordRaw[] = [
     path: 'notifications',
     name: 'notifications',
     component: () => import('../views/ticket/NotificationsView.vue'),
-    meta: { title: '通知', roles: TICKET_ROLES },
+    meta: { title: '通知', roles: TICKET_ROLES, section: 'tickets' },
   },
   {
     path: 'diagnosis',
     name: 'diagnosis',
     component: () => import('../views/diagnosis/DiagnosisView.vue'),
     meta: {
-      title: '咨询与排查',
+      title: '教学助手',
       roles: ['CUSTOMER_USER'],
       section: 'home',
     },
@@ -94,8 +95,9 @@ const workspace: RouteRecordRaw[] = [
     name: 'knowledge',
     component: () => import('../views/knowledge/KnowledgeReadView.vue'),
     meta: {
-      title: '帮助知识',
+      title: '使用指南',
       roles: ['CUSTOMER_USER'],
+      section: 'home',
     },
   },
   {
@@ -142,7 +144,7 @@ const workspace: RouteRecordRaw[] = [
     name: 'assets',
     component: () => import('../views/administration/AssetAdminView.vue'),
     meta: {
-      title: '设备与型号',
+      title: '场所与设备',
       roles: ['SERVICE_AGENT'],
       section: 'service',
     },
@@ -152,7 +154,7 @@ const workspace: RouteRecordRaw[] = [
     name: 'onsite-slots',
     component: () => import('../views/administration/OnsiteSlotsView.vue'),
     meta: {
-      title: '上门时段',
+      title: '现场服务时段',
       roles: ['SYSTEM_ADMIN'],
       section: 'service',
     },
@@ -174,6 +176,16 @@ const workspace: RouteRecordRaw[] = [
       title: '身份变更审计',
       roles: ['SYSTEM_ADMIN'],
       section: 'identity-admin',
+    },
+  },
+  {
+    path: 'administration/evaluation',
+    name: 'evaluation',
+    component: () => import('../views/evaluation/EvaluationView.vue'),
+    meta: {
+      title: '评测回放',
+      roles: ['SYSTEM_ADMIN', 'KNOWLEDGE_ADMIN'],
+      section: 'knowledge-admin',
     },
   },
   {
@@ -220,9 +232,27 @@ export function createWorkspaceRouter(
     } catch {
       return { name: 'connection-error' }
     }
-    if (!auth.user) return { name: 'login' }
+    if (!auth.user) {
+      const room = to.query.roomId
+      return {
+        name: 'login',
+        query:
+          typeof room === 'string' &&
+          /^[0-9a-f]{32}$/.test(room) &&
+          ['report', 'diagnosis'].includes(String(to.name))
+            ? { roomId: room, entry: String(to.name) }
+            : {},
+      }
+    }
     if (auth.user.mustChangePassword && to.name !== 'password')
       return { name: 'password' }
+    if (to.name === 'home' && auth.has('CUSTOMER_USER'))
+      return { name: 'diagnosis', query: to.query }
+    if (to.name === 'home' && !hasWorkspaceAccess(auth.user, to.meta.roles)) {
+      if (auth.has('KNOWLEDGE_ADMIN')) return { name: 'knowledge-admin' }
+      if (auth.has('SYSTEM_ADMIN')) return { name: 'identity-admin' }
+      return { name: 'not-found', params: { pathMatch: ['unavailable'] } }
+    }
     return hasWorkspaceAccess(auth.user, to.meta.roles) || { name: 'home' }
   })
   return router

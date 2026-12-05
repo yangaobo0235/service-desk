@@ -129,11 +129,12 @@ onMounted(load)
 
 <template>
   <main>
-    <h1>帮助知识</h1>
+    <h1>使用指南</h1>
     <p>选择已开通的服务项目，查看当前可读的已发布指南。</p>
     <form class="toolbar query-bar" @submit.prevent="submit">
       <ElSelect
         v-model="serviceId"
+        filterable
         :disabled="busy"
         clearable
         placeholder="选择服务项目"
@@ -148,6 +149,7 @@ onMounted(load)
       </ElSelect>
       <ElSelect
         v-model="roomId"
+        filterable
         clearable
         :disabled="busy"
         placeholder="选择可选场所"
@@ -169,6 +171,7 @@ onMounted(load)
       >
       <ElSelect
         v-model="deviceId"
+        filterable
         :disabled="busy"
         clearable
         placeholder="选择可选设备"

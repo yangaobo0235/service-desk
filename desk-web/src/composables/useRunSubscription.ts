@@ -6,6 +6,20 @@ import {
   type RunStage,
 } from '../api/diagnosis/runApi'
 
+/** 离开会话立即结束等待，后续轮询继续沿用原运行编号。 */
+function waitForProgress(signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+    function finish() {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, 2500)
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
 /** 订阅与核对共用同一生命周期，迟到状态不能覆盖新会话。 @author yangaobo */
 export function useRunSubscription(options: {
   signal: AbortSignal
@@ -38,30 +52,36 @@ export function useRunSubscription(options: {
     try {
       const csrf = await options.csrf()
       if (!live()) return
-      const complete = await subscribeRun(
-        id,
-        csrf,
-        signal,
-        (value) => {
-          if (live()) options.stage(id, value)
-        },
-        (tool) => {
-          if (live()) options.notice(`只读工具 ${tool.name}：${tool.status}`)
-        },
-      )
+      const complete = await subscribeRun(id, csrf, signal, (value) => {
+        if (live()) options.stage(id, value)
+      })
       if (live() && !complete)
-        options.notice('订阅已断开，正在核对原运行；没有重新提交问题。')
+        options.notice('实时连接已中断，正在查询回答进度。')
     } catch {
-      if (live())
-        options.notice(
-          '实时连接已中断，正在查询本轮结果；如仍在执行，请点击“读取持久状态”。',
-        )
+      if (live()) options.notice('实时连接已中断，正在查询回答进度。')
     } finally {
       if (live()) {
         streaming.value = false
         try {
-          const value = await getRun(id, signal)
-          if (live()) await options.snapshot(value)
+          for (let attempt = 0; attempt < 5 && live(); attempt++) {
+            const value = await getRun(id, signal)
+            if (!live()) break
+            if (!['QUEUED', 'RUNNING'].includes(value.status)) {
+              options.notice('')
+              await options.snapshot(value)
+              break
+            }
+            options.stage(id, {
+              status: value.status,
+              executionPhase: value.executionPhase,
+              iterationNumber: value.iterationNumber,
+            })
+            if (attempt === 4)
+              options.notice(
+                '回答还在处理中。你可以点击“查看进度”获取最新结果。',
+              )
+            else await waitForProgress(signal)
+          }
         } catch (failure) {
           if (live()) options.failed(failure)
         }

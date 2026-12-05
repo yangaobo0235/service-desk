@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { glob, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -121,6 +122,62 @@ function customer(identity, profile) {
   )
 }
 
+/**
+ * 本机演示读取校园对照报告；只返回回放字段，不暴露原始材料、评审批注或文件路径。
+ * @author yangaobo
+ */
+async function campusReports(projectRoot) {
+  const directory = join(projectRoot, '..', '.local')
+  const reports = []
+  const keys = [
+    'id',
+    'case_key',
+    'strategy',
+    'repeat_no',
+    'status',
+    'disposition',
+    'runs',
+    'feedback_rounds',
+    'model_calls',
+    'run_durations_ms',
+    'input_tokens',
+    'output_tokens',
+    'estimated_cost',
+  ]
+  for await (const file of glob('*/checks/campus-eval*.json', {
+    cwd: directory,
+  })) {
+    const path = join(directory, file)
+    const metadata = await stat(path)
+    if (!metadata.isFile() || metadata.size > 8 * 1024 * 1024) continue
+    const value = JSON.parse(
+      (await readFile(path, 'utf8')).replace(/^\uFEFF/, ''),
+    )
+    reports.push({
+      batch_id: value.batch_id,
+      planned: value.planned,
+      recorded: value.recorded,
+      status: value.status,
+      k: value.k,
+      trials: value.trials.map((t) =>
+        Object.fromEntries(keys.map((key) => [key, t[key]])),
+      ),
+      by_strategy: Object.fromEntries(
+        Object.entries(value.by_strategy).map(([name, g]) => [
+          name,
+          {
+            run_p95_ms: g.run_p95_ms,
+            timed_runs: g.timed_runs,
+            recall_at_k: g.recall_at_k,
+            ranked_trials: g.ranked_trials,
+          },
+        ]),
+      ),
+    })
+  }
+  return reports
+}
+
 /** 本机 Vite 验收入口通过正式身份服务建立独立客户会话，只允许已登记管理员切换。 @author yangaobo */
 export function localAcceptance() {
   const visits = new Map()
@@ -129,24 +186,25 @@ export function localAcceptance() {
     name: 'desk-local-acceptance',
     configureServer(server) {
       server.middlewares.use('/__desk_acceptance', (request, response) => {
-        void handle(request, response).catch((error) =>
+        void handle(request, response, server.config?.root).catch((error) =>
           send(response, error instanceof AcceptanceRateLimit ? 429 : 503, {}),
         )
       })
     },
   }
 
-  async function handle(request, response) {
+  async function handle(request, response, projectRoot) {
     const local = ['127.0.0.1', '::ffff:127.0.0.1'].includes(
       request.socket.remoteAddress,
     )
     const read = request.method === 'GET' && request.url === '/status'
+    const report = request.method === 'GET' && request.url === '/reports'
     const change =
       request.method === 'POST' && ['/switch', '/logout'].includes(request.url)
     if (
       !local ||
       request.headers.host !== new URL(origin).host ||
-      (!read && !change)
+      (!read && !change && !report)
     ) {
       return send(response, 404, {})
     }
@@ -163,6 +221,10 @@ export function localAcceptance() {
     const identity = (await auth('me', currentSession))?.data
     const visit = visits.get(visitKey)
     const canEnter = staff(identity, profile)
+    if (report)
+      return canEnter
+        ? send(response, 200, await campusReports(projectRoot))
+        : send(response, 403, {})
     const canReturn =
       visit?.customer === currentSession && customer(identity, profile)
     const owned =

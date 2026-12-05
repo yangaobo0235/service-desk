@@ -129,10 +129,12 @@ def verify_contract(connection: dict, suffix: str) -> dict:
                 framework = {
                     "flyway_schema_history",
                     "alembic_version",
-                    "SPRING_SESSION",
-                    "SPRING_SESSION_ATTRIBUTES",
+                    "spring_session",
+                    "spring_session_attributes",
                 }
-                assert actual_tables - framework == owned, database
+                # Windows 的 MySQL 将框架表名存为小写；自有表仍逐字核对。
+                actual_owned = {name for name in actual_tables if name.lower() not in framework}
+                assert actual_owned == owned, (database, actual_owned ^ owned)
                 for table in owned:
                     cursor.execute(
                         "SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,EXTRA "

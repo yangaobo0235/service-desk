@@ -178,7 +178,7 @@ def main() -> None:
         "spring.flyway.enabled": "false",
         "spring.datasource.username": connection["user"],
         "spring.datasource.password": connection["password"],
-        "spring.data.redis.host": "127.0.0.1",
+        "spring.data.redis.host": os.environ.get("DESK_VERIFY_REDIS_HOST", "127.0.0.1"),
         "spring.data.redis.port": os.environ["DESK_VERIFY_REDIS_PORT"],
         "spring.data.redis.password": os.environ.get("DESK_VERIFY_REDIS_PASSWORD", ""),
         "desk.redis-key-prefix": "desk:ci:identity:" + secrets.token_hex(8) + ":",

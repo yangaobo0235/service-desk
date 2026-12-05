@@ -134,7 +134,7 @@ onMounted(() => void run(load))
       <tbody>
         <tr v-for="row in rows" :key="row.id">
           <td>{{ row.buildingName }} {{ row.roomLabel }}</td>
-          <td>{{ row.id }}</td>
+          <td>{{ row.roomCode }}</td>
           <td>{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</td>
           <td>
             <ElButton :disabled="busy" @click="edit(row)">查看与维护</ElButton>

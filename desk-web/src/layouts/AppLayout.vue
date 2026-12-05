@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton } from 'element-plus'
+import {
+  ElAlert,
+  ElButton,
+  ElDropdown,
+  ElDropdownMenu,
+  ElDropdownItem,
+} from 'element-plus'
+import ServiceMark from '../components/ServiceMark.vue'
 import { ROLE_LABELS } from '../api/auth/types'
 import { useAuthStore } from '../stores/authStore'
 import { useOperation } from '../composables/useOperation'
 import {
   hasWorkspaceAccess,
   STAFF_ROLES,
-  TICKET_ROLES,
   WORKSPACE_SECTIONS,
 } from '../router/workspaceAccess'
 import { knowledgeRevisionKey } from '../router/knowledgeRevision'
@@ -21,19 +27,16 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const { run, error, busy } = useOperation()
+const perspectives = [
+  { value: 'customer', label: '师生端' },
+  { value: 'staff', label: '运维端' },
+] as const
 const menuOpen = ref(false)
 const customer = computed(() => auth.has('CUSTOMER_USER'))
-const canSeeNotifications = computed(() =>
-  hasWorkspaceAccess(auth.user, TICKET_ROLES),
-)
 const roleLabel = computed(() =>
   STAFF_ROLES.every((role) => auth.has(role))
     ? '全角色工作台'
     : auth.user?.roles.map((role) => ROLE_LABELS[role]).join(' · '),
-)
-const activeSection = computed(() => route.meta.section ?? route.name)
-const title = computed(
-  () => (customer.value && route.meta.customerTitle) || route.meta.title,
 )
 const routes = new Map(router.getRoutes().map(({ name, meta }) => [name, meta]))
 const sections = computed(() =>
@@ -45,12 +48,10 @@ const sections = computed(() =>
         { name, title: (customer.value && meta.customerTitle) || meta.title },
       ]
     })
-    const first = links[0]
-    if (!first) return []
+    if (!links.length) return []
     return [
       {
         id: section.id,
-        name: first.name,
         title:
           customer.value && 'customerTitle' in section
             ? section.customerTitle
@@ -59,9 +60,6 @@ const sections = computed(() =>
       },
     ]
   }),
-)
-const section = computed(() =>
-  sections.value.find(({ id }) => id === activeSection.value),
 )
 const revision = ref<string>()
 provide(knowledgeRevisionKey, revision)
@@ -104,30 +102,13 @@ function logout() {
     <a class="skip-link" href="#workspace-content">跳到页面内容</a>
     <aside class="workspace-sidebar">
       <div class="sidebar-heading">
-        <RouterLink
-          class="workspace-brand"
-          :to="{ name: 'home' }"
-          @click="menuOpen = false"
-        >
-          <span class="brand-mark" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M4 13v-2a8 8 0 0 1 16 0v4a4 4 0 0 1-4 4h-3M4 12h2a2 2 0 0 1 2 2v1a2 2 0 0 1-4 0v-3Zm16 0h-2a2 2 0 0 0-2 2v1a2 2 0 0 0 4 0v-3Z"
-              />
-            </svg>
-          </span>
+        <div class="workspace-brand">
+          <ServiceMark />
           <span class="brand-copy">
-            <strong>Service Desk</strong>
-            <small>教学 IT 服务台</small>
+            <strong>校园教学服务台</strong>
+            <small>{{ customer ? '师生服务' : '运维工作区' }}</small>
           </span>
-        </RouterLink>
+        </div>
         <ElButton
           class="mobile-menu"
           :aria-expanded="menuOpen"
@@ -142,94 +123,87 @@ function logout() {
         :data-expanded="menuOpen"
         aria-label="工作台导航"
       >
-        <RouterLink
-          v-for="item in sections"
-          :key="item.id"
-          :to="{ name: item.name }"
-          :class="{ 'section-active': activeSection === item.id }"
-          :aria-current="activeSection === item.id ? 'location' : undefined"
-          @click="menuOpen = false"
-          >{{ item.title }}</RouterLink
-        >
-      </nav>
-      <div class="workspace-identity">
-        <span class="account-mark" aria-hidden="true">{{
-          auth.user?.displayName.slice(0, 1)
-        }}</span>
-        <span class="account-text"
-          ><strong>{{
-            acceptanceView === 'staff' ? 'admin' : auth.user?.displayName
-          }}</strong
-          ><small>{{
-            acceptanceView === 'staff'
-              ? '服务商 · 验收管理员'
-              : acceptanceView === 'customer'
-                ? '本地验收企业'
-                : roleLabel
-          }}</small></span
-        >
-      </div>
-    </aside>
-    <div class="workspace-body">
-      <header class="workspace-topbar">
-        <div class="workspace-location">
-          <span v-if="acceptanceView" class="perspective">{{
-            acceptanceView === 'staff' ? '服务商视角' : '客户体验'
-          }}</span>
-          <span
-            v-if="section && section.title !== title"
-            class="section-crumb"
-            >{{ section.title }}</span
-          >
-          <strong>{{ title }}</strong>
-        </div>
-        <div class="workspace-utilities">
+        <section v-for="group in sections" :key="group.id" class="nav-group">
+          <h2>{{ group.title }}</h2>
           <RouterLink
-            v-if="canSeeNotifications"
-            class="quiet-link"
-            :to="{ name: 'notifications' }"
-            >通知</RouterLink
-          >
-          <ElButton
-            v-if="acceptanceView"
-            class="view-switch"
-            :loading="busy"
-            @click="switchView"
-          >
-            {{ acceptanceView === 'staff' ? '进入客户体验' : '返回服务商' }}
-          </ElButton>
-          <details class="account-menu">
-            <summary>账号</summary>
-            <div class="account-actions">
-              <RouterLink class="quiet-link" :to="{ name: 'password' }"
-                >修改密码</RouterLink
-              >
-              <ElButton text :loading="busy" @click="logout">退出登录</ElButton>
-            </div>
-          </details>
-        </div>
-      </header>
-      <div id="workspace-content" class="workspace-content">
-        <ElAlert v-if="error" :title="error" type="error" :closable="false" />
-        <nav
-          v-if="section && section.links.length > 1"
-          aria-label="当前模块栏目"
-          class="section-tabs"
-        >
-          <RouterLink
-            v-for="link in section.links"
+            v-for="link in group.links"
             :key="link.name"
             :to="{
               name: link.name,
               query:
-                section.id === 'knowledge-admin' && revision
+                group.id === 'knowledge-admin' &&
+                link.name !== 'evaluation' &&
+                revision
                   ? { document: revision }
                   : {},
             }"
+            :class="{
+              'section-active':
+                route.name === link.name ||
+                (route.name === 'ticket-detail' &&
+                  link.name ===
+                    (route.query.from === 'assigned'
+                      ? 'assigned-tickets'
+                      : 'tickets')) ||
+                (route.name === 'report' && link.name === 'diagnosis'),
+            }"
+            @click="menuOpen = false"
             >{{ link.title }}</RouterLink
           >
-        </nav>
-        <RouterView :key="route.fullPath" />
+        </section>
+      </nav>
+    </aside>
+    <div class="workspace-body">
+      <header class="workspace-topbar">
+        <div class="workspace-location">
+          <div
+            v-if="acceptanceView"
+            class="workspace-switch"
+            aria-label="工作区"
+          >
+            <button
+              v-for="choice in perspectives"
+              :key="choice.value"
+              type="button"
+              :aria-pressed="acceptanceView === choice.value"
+              :disabled="busy || acceptanceView === choice.value"
+              @click="switchView"
+            >
+              {{ choice.label }}
+            </button>
+          </div>
+          <span v-else class="perspective">{{
+            customer ? '师生端' : '运维端'
+          }}</span>
+        </div>
+        <div class="workspace-utilities">
+          <ElDropdown trigger="click" placement="bottom-end">
+            <button type="button" class="account-trigger" aria-label="账号菜单">
+              <span class="account-mark">{{
+                auth.user?.displayName.slice(0, 1)
+              }}</span>
+              <span class="account-name">{{ auth.user?.displayName }}</span>
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+            <template #dropdown
+              ><ElDropdownMenu>
+                <ElDropdownItem disabled>{{ roleLabel }}</ElDropdownItem>
+                <ElDropdownItem
+                  divided
+                  @click="router.push({ name: 'password' })"
+                  >修改密码</ElDropdownItem
+                >
+                <ElDropdownItem :disabled="busy" @click="logout"
+                  >退出登录</ElDropdownItem
+                >
+              </ElDropdownMenu></template
+            >
+          </ElDropdown>
+        </div>
+      </header>
+      <div id="workspace-content" class="workspace-content">
+        <ElAlert v-if="error" :title="error" type="error" :closable="false" />
+        <RouterView :key="auth.user?.ownerId + route.fullPath" />
       </div>
     </div>
   </div>
@@ -238,7 +212,7 @@ function logout() {
 <style scoped>
 .workspace {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   min-height: 100vh;
 }
 .workspace-sidebar {
@@ -250,11 +224,10 @@ function logout() {
   flex-direction: column;
   padding: 18px 14px 12px;
   border-inline-end: 1px solid var(--desk-border);
-  background: linear-gradient(165deg, #f9fbff, #eef1fb);
+  background: var(--desk-rail);
 }
 .sidebar-heading,
 .workspace-brand,
-.workspace-identity,
 .workspace-topbar,
 .workspace-utilities {
   display: flex;
@@ -281,25 +254,6 @@ function logout() {
   color: var(--desk-muted);
   font-weight: 500;
 }
-.brand-mark,
-.account-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  color: var(--desk-accent-text);
-  background: linear-gradient(145deg, #eef2ff, #dce2ff);
-  border-radius: 9px;
-}
-.brand-mark svg {
-  width: 18px;
-  height: 18px;
-}
-.brand-mark {
-  color: #fff;
-  background: linear-gradient(145deg, #6677e8, var(--desk-accent));
-}
 .mobile-menu {
   display: none;
 }
@@ -312,7 +266,7 @@ function logout() {
   padding: 8px 10px;
   color: var(--desk-muted);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 12px;
   font-size: 14px;
   text-decoration: none;
 }
@@ -320,111 +274,107 @@ function logout() {
   background: var(--desk-accent-soft);
 }
 .workspace-nav .section-active {
-  background: linear-gradient(110deg, #e3e9ff, #f0f1ff);
-  border-color: #d6ddf7;
+  background: var(--desk-accent-soft);
+  border-color: transparent;
   color: var(--desk-accent-text);
   font-weight: 700;
-}
-.workspace-identity {
-  gap: 9px;
-  margin-top: auto;
-  padding: 10px 4px 2px;
-  border-top: 1px solid var(--desk-border);
-}
-.account-mark {
-  border-radius: 50%;
-}
-.account-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.account-text small {
-  color: var(--desk-muted);
 }
 .workspace-body {
   min-width: 0;
   background: var(--desk-canvas);
 }
 .workspace-topbar {
-  min-height: 58px;
+  min-height: 64px;
   padding: 8px var(--desk-gutter);
   background: var(--desk-paper);
   border-bottom: 1px solid var(--desk-border);
 }
 .workspace-location {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   font-size: 14px;
 }
-.perspective,
-.section-crumb {
+.perspective {
   color: var(--desk-muted);
-}
-.perspective::after,
-.section-crumb::after {
-  content: '/';
-  margin-inline-start: 8px;
+  font-weight: 550;
 }
 .workspace-utilities {
   gap: 14px;
   flex-wrap: wrap;
 }
-.view-switch {
+.workspace-switch {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--desk-rail);
+  border-radius: 999px;
+}
+.workspace-switch button {
+  border: 0;
+  background: transparent;
+  padding: 6px 15px;
+  font: inherit;
+  color: var(--desk-muted);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.workspace-switch button[aria-pressed='true'] {
+  background: white;
   color: var(--desk-accent-text);
-  background: var(--desk-accent-soft);
+  box-shadow: 0 1px 4px #48456c26;
+  font-weight: 650;
 }
-.quiet-link,
-.account-menu summary {
-  color: var(--desk-accent-text);
-  font-size: 14px;
-}
-.quiet-link {
-  text-decoration: none;
-}
-.account-menu {
-  position: relative;
-}
-.account-actions {
-  display: grid;
-  gap: 5px;
-  position: absolute;
-  z-index: 2;
-  inset-inline-end: 0;
-  min-width: 112px;
-  margin-top: 8px;
-  padding: 8px;
-  text-align: center;
-  background: var(--desk-paper);
+.account-trigger {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   border: 1px solid var(--desk-border);
-  border-radius: 9px;
-  box-shadow: var(--desk-shadow);
+  border-radius: 999px;
+  background: white;
+  color: var(--desk-text);
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 13px 4px 5px;
+  cursor: pointer;
+}
+.account-mark {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: var(--desk-accent-soft);
+  color: var(--desk-accent-text);
+  font-weight: 650;
+}
+.account-name {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chevron {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 1px 3px 2px;
 }
 .workspace-content {
   padding-inline: var(--desk-gutter);
 }
-.section-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 15px;
+.nav-group {
+  display: grid;
+  gap: 2px;
 }
-.section-tabs a {
-  padding: 5px 10px;
-  border-radius: 8px;
+.nav-group h2 {
+  font-size: 12px;
+  font-weight: 600;
   color: var(--desk-muted);
-  text-decoration: none;
-}
-.section-tabs a:hover,
-.section-tabs .router-link-exact-active {
-  background: var(--desk-accent-soft);
-  color: var(--desk-accent-text);
-}
-.section-tabs .router-link-exact-active {
-  font-weight: 650;
+  margin: 10px 10px 3px;
 }
 .skip-link {
   position: absolute;
@@ -450,8 +400,7 @@ function logout() {
   .workspace-topbar {
     min-height: 44px;
   }
-  .workspace-nav:not([data-expanded='true']),
-  .workspace-identity {
+  .workspace-nav:not([data-expanded='true']) {
     display: none;
   }
   .workspace-nav {

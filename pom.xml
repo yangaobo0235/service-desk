@@ -39,6 +39,7 @@
     <protobuf-maven-plugin.version>0.6.1</protobuf-maven-plugin.version>
     <os-maven-plugin.version>1.7.1</os-maven-plugin.version>
     <spring-cloud.version>2025.0.1</spring-cloud.version>
+    <nacos-client.version>3.1.2</nacos-client.version>
     <spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
   </properties>
   <dependencyManagement>
@@ -52,6 +53,11 @@
         <groupId>javax.annotation</groupId>
         <artifactId>javax.annotation-api</artifactId>
         <version>${javax.annotation-api.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.alibaba.nacos</groupId>
+        <artifactId>nacos-client</artifactId>
+        <version>${nacos-client.version}</version>
       </dependency>
       <!-- 显式优先采用 Boot 管理的基础依赖，避免 Alibaba BOM 回退日志与 Lombok 版本。 -->
       <dependency>

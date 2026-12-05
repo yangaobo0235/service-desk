@@ -22,7 +22,7 @@ onMounted(() => load())
 <template>
   <main>
     <h1>身份变更审计</h1>
-    <p>查看组织、账号、角色与客户授权的变更记录。</p>
+    <p>查看组织、账号、角色与学校授权的变更记录。</p>
     <ElAlert v-if="error" :title="error" type="error" :closable="false">
       <ElButton text @click="load(result?.pageNum)">刷新记录</ElButton>
     </ElAlert>

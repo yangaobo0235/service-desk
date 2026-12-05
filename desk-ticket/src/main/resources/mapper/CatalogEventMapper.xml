@@ -39,7 +39,12 @@
 
   <sql id="countEventsFromWhere">
     FROM it_catalog_event
-    WHERE service_item_id = #{id}
+    WHERE
+    <choose>
+      <when test="resource == 'ROOM'">room_id</when>
+      <when test="resource == 'DEVICE'">device_id</when>
+      <otherwise>service_item_id</otherwise>
+    </choose> = #{id}
   </sql>
 
   <select id="listEvents" resultMap="entityMap">

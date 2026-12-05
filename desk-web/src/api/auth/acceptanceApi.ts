@@ -23,11 +23,11 @@ export async function changeAcceptance(csrf: string, signal: AbortSignal) {
   })
   if (!response.ok) {
     if (response.status === 401)
-      throw new Error('服务商会话已过期，请重新登录。')
+      throw new Error('运维端会话已过期，请重新登录。')
     if (response.status === 409)
       throw new Error('同一会话正在切换，请刷新后查看当前视角。')
     if (response.status === 429)
-      throw new Error('登录请求过多，请稍后再进入客户体验。')
+      throw new Error('登录请求过多，请稍后再切换到师生端。')
     throw new Error('切换视角失败，请稍后重试。')
   }
   return view(record(await response.json()).view)

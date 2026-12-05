@@ -111,7 +111,7 @@ function fixture() {
         let cookies: string[] = []
         handle(
           {
-            method: url === '/status' ? 'GET' : 'POST',
+            method: ['/status', '/reports'].includes(url) ? 'GET' : 'POST',
             url,
             socket: { remoteAddress: '127.0.0.1' },
             headers: {
@@ -138,6 +138,11 @@ function fixture() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('本机验收会话', () => {
+  it('未登记或师生会话不能读取本机评测报告', async () => {
+    const { send } = fixture()
+    expect((await send('/reports', 'customer-session')).status).toBe(403)
+    expect((await send('/reports')).status).toBe(403)
+  })
   it('验证 CSRF 和来源并拒绝匿名切换', async () => {
     const { send, login } = fixture()
     expect((await send('/switch')).status).toBe(403)

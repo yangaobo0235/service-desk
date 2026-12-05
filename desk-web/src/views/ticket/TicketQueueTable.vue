@@ -2,7 +2,7 @@
 import { RouterLink } from 'vue-router'
 import type { LocationQueryRaw } from 'vue-router'
 import { ElTag } from 'element-plus'
-import { statusNames, type Ticket } from '../../api/ticket/types'
+import { impactLabels, statusNames, type Ticket } from '../../api/ticket/types'
 import {
   CUSTOMER_TICKET_NEXT,
   STAFF_TICKET_NEXT,
@@ -25,6 +25,7 @@ defineProps<{
         <tr>
           <th scope="col">问题</th>
           <th scope="col">状态</th>
+          <th v-if="!compact" scope="col">教学影响</th>
           <th v-if="!compact" scope="col">下一步</th>
           <th v-if="!compact" scope="col">最近更新</th>
         </tr>
@@ -52,6 +53,7 @@ defineProps<{
               statusNames[row.status]
             }}</ElTag>
           </td>
+          <td v-if="!compact">{{ impactLabels[row.teachingImpact] }}</td>
           <td v-if="!compact">
             {{
               (customer ? CUSTOMER_TICKET_NEXT : STAFF_TICKET_NEXT)[row.status]

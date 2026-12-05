@@ -19,9 +19,55 @@ from servicedesk_ai.schemas.diagnosis_views import (
 from servicedesk_ai.schemas.procedures import ProcedureSnapshot
 from servicedesk_ai.schemas.run_views import MessagePage, MessageView, RunTaskUpdate, RunView
 from servicedesk_ai.schemas.runs import RunResult
+from servicedesk_ai.schemas.tasks import CheckAnswer
 from servicedesk_ai.services.conversations import ConversationService, instant
 from servicedesk_ai.services.evidence import Evidence, EvidenceService
 from servicedesk_ai.services.runs import RunService
+
+# 仅根据持久事件回执识别动作消息，用户粘贴的 JSON 仍是普通发言。
+_ACTION_ORIGIN = """
+    LEFT JOIN ai_task_event e ON e.task_id=m.task_id
+      AND e.event_type IN ('TASK_CREATED','CONTEXT_SYNCED','CHECK_ANSWERED')
+      AND e.details->>'$.receipt.input_message_id'=m.id
+"""
+
+_MESSAGE_PAGE = f"""
+    SELECT m.id,m.task_id,m.sequence_number,m.role,m.content,m.created_at,
+           r.id AS run_id,e.event_type
+    FROM ai_message m LEFT JOIN ai_run r ON r.output_message_id=m.id
+    {_ACTION_ORIGIN}
+    WHERE m.conversation_id=:conversation AND m.sequence_number>:after
+      AND (e.event_type IS NULL OR e.event_type='CHECK_ANSWERED'
+           OR EXISTS (SELECT 1 FROM ai_run used WHERE used.input_message_id=m.id))
+    ORDER BY m.sequence_number LIMIT :limit
+"""
+
+
+def conversation_text(content: str, event_type: str | None) -> str:
+    """展示对话文字，并保留原始动作报文供证据与幂等核对。"""
+    if event_type == "TASK_CREATED":
+        return str(json.loads(content)["goal"])
+    if event_type == "CONTEXT_SYNCED":
+        return "已更新本次排障的环境信息"
+    if event_type != "CHECK_ANSWERED":
+        return content
+    answer = CheckAnswer.model_validate_json(content)
+    value = answer.value
+    if isinstance(value, bool):
+        value = "是" if value else "否"
+    parts = [str(value)]
+    if answer.execution_status:
+        parts.append("已执行检查" if answer.execution_status == "PERFORMED" else "尚未执行检查")
+    if answer.outcome:
+        parts.append(
+            {
+                "UNKNOWN": "结果待确认",
+                "UNCHANGED": "现象仍然存在",
+                "IMPROVED": "现象有所改善",
+                "RESTORED_REPORTED": "本人反馈已恢复",
+            }[answer.outcome]
+        )
+    return " · ".join(parts)
 
 
 def citation_excerpt(item: Evidence) -> str:
@@ -161,10 +207,11 @@ class RunReads:
             row = (
                 (
                     await db.execute(
-                        text("""
+                        text(f"""
                 SELECT r.output_message_id,r.output_state_version,r.structured_result,r.answer_type,
-                    r.error_code,i.content AS question,o.content AS answer
-                FROM ai_run r JOIN ai_message i ON i.id=r.input_message_id
+                    r.error_code,m.content AS question,o.content AS answer,e.event_type
+                FROM ai_run r JOIN ai_message m ON m.id=r.input_message_id
+                {_ACTION_ORIGIN}
                 LEFT JOIN ai_message o ON o.id=r.output_message_id WHERE r.id=:id
             """),
                         {"id": identifier},
@@ -211,7 +258,7 @@ class RunReads:
             status=run.status,
             execution_phase=run.execution_phase,
             iteration_number=run.iteration_number,
-            question=row["question"],
+            question=conversation_text(row["question"], row["event_type"]),
             answer=None if hidden else row["answer"],
             answer_type=None if hidden else row["answer_type"],
             structured_result=structured,
@@ -360,12 +407,7 @@ class RunReads:
             rows = (
                 (
                     await db.execute(
-                        text("""
-                SELECT m.id,m.task_id,m.sequence_number,m.role,m.content,m.created_at,r.id AS run_id
-                FROM ai_message m LEFT JOIN ai_run r ON r.output_message_id=m.id
-                WHERE m.conversation_id=:conversation AND m.sequence_number>:after
-                ORDER BY m.sequence_number LIMIT :limit
-            """),
+                        text(_MESSAGE_PAGE),
                         {"conversation": conversation_id, "after": after, "limit": limit + 1},
                     )
                 )
@@ -375,7 +417,7 @@ class RunReads:
         records = []
         used = 0
         for row in rows[:limit]:
-            content = row["content"]
+            content: str | None = conversation_text(row["content"], row["event_type"])
             hidden = False
             if row["role"] == "ASSISTANT":
                 if row["run_id"] is None:

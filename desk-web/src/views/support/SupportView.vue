@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
   ElAlert,
@@ -13,6 +13,7 @@ import {
   listServices,
   listDevices,
   listRooms,
+  servicesForRoom,
 } from '../../api/support/supportApi'
 import {
   blankContext,
@@ -34,7 +35,8 @@ const servicePage = ref(1),
   deviceTotal = ref('0')
 const auth = useAuthStore()
 const router = useRouter()
-const description = useIntakeStore().take(auth.user?.ownerId, 'report')
+const intake = useIntakeStore()
+const description = intake.take(auth.user?.ownerId, 'report')
 const form = ref<TicketCreateForm>({
   clientRequestId: newRequestId(),
   serviceItemId: null,
@@ -55,7 +57,21 @@ const route = useRoute()
 const roomParam = route.query.roomId
 if (typeof roomParam === 'string' && /^[a-f0-9]{32}$/.test(roomParam))
   form.value.roomId = roomParam
-const rooms = ref<{ id: string; label: string; area: string }[]>([])
+const rooms = ref<Awaited<ReturnType<typeof listRooms>>['records']>([])
+const availableServices = computed(() =>
+  servicesForRoom(
+    services.value,
+    rooms.value.find((room) => room.id === form.value.roomId),
+  ),
+)
+watch(availableServices, (options) => {
+  const selected = form.value.serviceItemId
+  if (
+    services.value.some(({ item }) => item.id === selected) &&
+    !options.some(({ item }) => item.id === selected)
+  )
+    form.value.serviceItemId = null
+})
 const roomPage = ref(0),
   roomTotal = ref('0')
 async function loadRooms() {
@@ -140,7 +156,17 @@ function recover() {
         <h1>直接报修</h1>
         <p>描述故障现象。类别不确定时，值班员会先协助分流。</p>
       </div>
-      <RouterLink :to="{ name: 'my-services' }">查看服务范围</RouterLink>
+      <RouterLink
+        :to="{
+          name: 'diagnosis',
+          query: form.roomId ? { roomId: form.roomId } : {},
+        }"
+        @click="
+          auth.user &&
+          intake.prepare(auth.user.ownerId, 'diagnosis', form.symptom)
+        "
+        >带着这个问题自助排查</RouterLink
+      >
     </div>
     <ElAlert v-if="error" :title="error" type="error" :closable="false">
       <ElButton v-if="!loaded" size="small" text @click="loadChoices"
@@ -152,6 +178,7 @@ function recover() {
       当前目录为空，可直接描述问题，由值班人员分流。
     </p>
     <form v-if="loaded" class="card" @submit.prevent="submit">
+      <h2>课堂现场</h2>
       <label
         >问题标题<ElInput
           v-model="form.title"
@@ -171,6 +198,7 @@ function recover() {
       <label
         >选择教学场所<ElSelect
           v-model="form.roomId"
+          filterable
           clearable
           :disabled="!!pending"
           @change="form.deviceId = null"
@@ -208,6 +236,7 @@ function recover() {
           required
           :disabled="!!pending"
       /></label>
+      <h2>服务项目与设备</h2>
       <div class="form-grid">
         <label
           >服务项目<ElSelect
@@ -215,13 +244,14 @@ function recover() {
             :disabled="!!pending"
             @update:model-value="form.serviceItemId = $event || null"
             ><ElOption value="" label="不确定，先协助分流" /><ElOption
-              v-for="service in services"
+              v-for="service in availableServices"
               :key="service.item.id"
               :value="service.item.id"
               :label="service.item.serviceName" /></ElSelect></label
         ><label
           >相关设备（可选）<ElSelect
             v-model="form.deviceId"
+            filterable
             clearable
             :disabled="!!pending"
             @clear="form.deviceId = null"

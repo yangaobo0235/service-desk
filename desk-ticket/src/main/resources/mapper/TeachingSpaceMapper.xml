@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper">
-  <select id="lock" resultType="com.yangaobo.servicedesk.ticket.model.entity.TeachingSpaceEntity">
-    SELECT id, school_id, room_code, room_kind, campus_name, building_name, room_label, service_area_code,
+  <sql id="columns">
+    id, school_id, room_code, room_kind, campus_name, building_name, room_label, service_area_code,
            status, created_by, updated_by, created_at, updated_at, row_version
+  </sql>
+  <select id="lock" resultType="com.yangaobo.servicedesk.ticket.model.entity.TeachingSpaceEntity">
+    SELECT <include refid="columns"/>
     FROM it_teaching_space WHERE school_id = #{school} AND id = #{id} FOR UPDATE
+  </select>
+  <sql id="schoolScope">
+    FROM it_teaching_space WHERE school_id = #{school}
+    <if test="status != null">AND status = #{status}</if>
+  </sql>
+  <select id="countSpaces" resultType="long">
+    SELECT COUNT(*) <include refid="schoolScope"/>
+  </select>
+  <select id="listSpaces" resultType="com.yangaobo.servicedesk.ticket.model.entity.TeachingSpaceEntity">
+    SELECT <include refid="columns"/> <include refid="schoolScope"/>
+    ORDER BY room_code, id LIMIT #{limit} OFFSET #{offset}
   </select>
 </mapper>

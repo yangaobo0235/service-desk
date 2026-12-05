@@ -1,6 +1,7 @@
 package com.yangaobo.servicedesk.user.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.yangaobo.servicedesk.user.model.dto.AccountGrantDTO;
 import com.yangaobo.servicedesk.user.model.entity.AccountEntity;
 import com.yangaobo.servicedesk.user.model.form.auth.IdentityQueryForm;
 
@@ -29,6 +30,22 @@ public interface AccountMapper extends BaseMapper<AccountEntity> {
      * 读取当前客户范围。
      */
     Set<String> scopes(@Param("id") String id);
+
+    /**
+     * 批量读取当前页账号的角色代码。
+     *
+     * @param ids 已授权分页查询返回的账号标识
+     * @return 按账号和授权值排序的角色代码关联
+     */
+    List<AccountGrantDTO> rolesForAccounts(@Param("ids") List<String> ids);
+
+    /**
+     * 批量读取当前页账号的学校范围。
+     *
+     * @param ids 已授权分页查询返回的账号标识
+     * @return 按账号和授权值排序的学校范围关联
+     */
+    List<AccountGrantDTO> scopesForAccounts(@Param("ids") List<String> ids);
 
     /**
      * 在同一事务内重建角色前移除旧关联。

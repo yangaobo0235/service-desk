@@ -9,6 +9,7 @@ import com.yangaobo.servicedesk.common.util.IdentifierGenerator;
 import com.yangaobo.servicedesk.user.error.OrganizationErrorCode;
 import com.yangaobo.servicedesk.user.mapper.AccountMapper;
 import com.yangaobo.servicedesk.user.mapper.OrganizationMapper;
+import com.yangaobo.servicedesk.user.model.dto.AccountGrantDTO;
 import com.yangaobo.servicedesk.user.model.entity.AccountEntity;
 import com.yangaobo.servicedesk.user.model.entity.OrganizationEntity;
 import com.yangaobo.servicedesk.user.model.enums.RoleEnum;
@@ -25,7 +26,12 @@ import com.yangaobo.servicedesk.user.service.IIdentityAdministrationService;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 import lombok.RequiredArgsConstructor;
@@ -57,8 +63,18 @@ public class AccountServiceImpl extends ServiceImpl<AccountMapper, AccountEntity
         String keyword = form.getKeyword() == null || form.getKeyword().isBlank()
                 ? null : form.getKeyword().strip().toLowerCase(Locale.ROOT);
         long total = baseMapper.countAccounts(form, keyword);
-        var records = baseMapper.listAccounts(form, keyword, form.getPageSize(), form.offset())
-                .stream().map(this::view).toList();
+        List<AccountEntity> accounts =
+                baseMapper.listAccounts(form, keyword, form.getPageSize(), form.offset());
+        if (accounts.isEmpty()) return PageVO.of(List.of(), total, form);
+
+        // 只读取已授权的当前页，账号条数增加时仍各执行一次角色和学校查询。
+        List<String> ids = accounts.stream().map(AccountEntity::getId).toList();
+        Map<String, Set<String>> roles = grantsByAccount(baseMapper.rolesForAccounts(ids));
+        Map<String, Set<String>> schools = grantsByAccount(baseMapper.scopesForAccounts(ids));
+        List<AccountVO> records = accounts.stream()
+                .map(account -> view(account, roles.getOrDefault(account.getId(), Set.of()),
+                        schools.getOrDefault(account.getId(), Set.of())))
+                .toList();
         return PageVO.of(records, total, form);
     }
 
@@ -245,6 +261,32 @@ public class AccountServiceImpl extends ServiceImpl<AccountMapper, AccountEntity
      * 显式投影可公开字段，口令永不进入VO或审计。
      */
     private AccountVO view(AccountEntity account) {
+        return view(account, baseMapper.roles(account.getId()), baseMapper.scopes(account.getId()));
+    }
+
+    /**
+     * 将批量授权行按账号归集，保留查询返回顺序。
+     *
+     * @param rows 当前页的同类授权行
+     * @return 账号 ID 对应的授权值集合
+     */
+    private Map<String, Set<String>> grantsByAccount(List<AccountGrantDTO> rows) {
+        Map<String, Set<String>> result = new HashMap<>();
+        for (AccountGrantDTO row : rows) {
+            result.computeIfAbsent(row.getAccountId(), key -> new LinkedHashSet<>()).add(row.getGrantValue());
+        }
+        return result;
+    }
+
+    /**
+     * 以相同字段投影生成列表、详情及审计视图。
+     *
+     * @param account 已授权账号
+     * @param roles   角色集合
+     * @param schools 学校范围
+     * @return 可公开的账号数据
+     */
+    private AccountVO view(AccountEntity account, Set<String> roles, Set<String> schools) {
         AccountVO result = new AccountVO();
         result.setId(account.getId());
         result.setOrganizationId(account.getOrganizationId());
@@ -253,8 +295,8 @@ public class AccountServiceImpl extends ServiceImpl<AccountMapper, AccountEntity
         result.setStatus(account.getStatus());
         result.setMustChangePassword(account.getMustChangePassword());
         result.setRowVersion(account.getRowVersion());
-        result.setRoles(baseMapper.roles(account.getId()));
-        result.setCustomerIds(baseMapper.scopes(account.getId()));
+        result.setRoles(roles);
+        result.setCustomerIds(schools);
         return result;
     }
 }

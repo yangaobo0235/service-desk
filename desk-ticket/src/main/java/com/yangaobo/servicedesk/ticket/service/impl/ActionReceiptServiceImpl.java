@@ -55,7 +55,9 @@ public class ActionReceiptServiceImpl implements IActionReceiptService {
      * {@inheritDoc}
      */
     @Override
-    public ActionReceiptEntity replayDraft(IdentityDTO actor, String root, String hash) {
+    public ActionReceiptEntity replayAction(IdentityDTO actor, String key, String root, String hash) {
+        ActionReceiptEntity byKey = replay(actor, key, hash);
+        if (byKey != null) return byKey;
         if (root == null) return null;
         ActionReceiptEntity value = receiptMapper.byDraft(root);
         if (value == null) return null;

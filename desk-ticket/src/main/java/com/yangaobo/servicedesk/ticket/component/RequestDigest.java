@@ -1,15 +1,13 @@
 package com.yangaobo.servicedesk.ticket.component;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.yangaobo.servicedesk.common.util.JsonKeyOrder;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.TreeSet;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,7 +35,7 @@ public class RequestDigest {
                     .formatHex(
                             MessageDigest.getInstance("SHA-256")
                                     .digest(
-                                            canonical(input)
+                                            JsonKeyOrder.sorted(input, objectMapper)
                                                     .toString()
                                                     .getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
@@ -52,24 +50,5 @@ public class RequestDigest {
         ObjectNode input = objectMapper.valueToTree(form);
         input.remove(java.util.List.of("clientActionId", "clientRequestId", "sourceDraftId"));
         return hash(action, target, input);
-    }
-
-    /**
-     * 排序只影响摘要，不修改原输入或事件内容。
-     */
-    private JsonNode canonical(JsonNode node) {
-        if (node.isObject()) {
-            ObjectNode sorted = objectMapper.createObjectNode();
-            TreeSet<String> keys = new TreeSet<>();
-            node.fieldNames().forEachRemaining(keys::add);
-            keys.forEach(key -> sorted.set(key, canonical(node.get(key))));
-            return sorted;
-        }
-        if (node.isArray()) {
-            ArrayNode values = objectMapper.createArrayNode();
-            node.forEach(value -> values.add(canonical(value)));
-            return values;
-        }
-        return node;
     }
 }

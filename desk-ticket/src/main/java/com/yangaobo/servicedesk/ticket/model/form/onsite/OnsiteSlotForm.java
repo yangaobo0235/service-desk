@@ -25,7 +25,9 @@ public class OnsiteSlotForm implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 预约容量所属学校。 */
+    /**
+     * 预约容量所属学校。
+     */
     @NotNull
     @com.yangaobo.servicedesk.common.validator.Identifier
     private String schoolId;
@@ -45,7 +47,9 @@ public class OnsiteSlotForm implements Serializable {
     @NotNull
     private OffsetDateTime startsAt;
 
-    /** 带时区的到访截止时刻。 */
+    /**
+     * 带时区的到访截止时刻。
+     */
     @NotNull
     private OffsetDateTime endsAt;
 

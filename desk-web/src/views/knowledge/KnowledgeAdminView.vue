@@ -17,6 +17,7 @@ import {
   listDocuments,
   getDocument,
   uploadDocument,
+  isUploadInputRejected,
   uploadReceipt,
   updateDocument,
   changePublication,
@@ -34,7 +35,8 @@ import {
   type IndexJob,
   type MetadataInput,
 } from '../../api/knowledge/knowledgeApi'
-import { ApiError, newRequestId } from '../../api/http'
+import { RESULT_CODES } from '../../api/resultCodes'
+import { ApiError, hasResultCode, newRequestId } from '../../api/http'
 import { useAuthStore } from '../../stores/authStore'
 import { useOperation } from '../../composables/useOperation'
 import RuleEditor from './RuleEditor.vue'
@@ -107,6 +109,11 @@ const frozen = computed(
     !!procedurePending.value ||
     (selected.value !== null && selected.value.publicationStatus !== 'DRAFT'),
 )
+/** 已冻结的请求核对完毕后，才能切换其所属修订。 */
+const revisionLocked = computed(
+  () =>
+    !!uploadPending.value || !!indexPending.value || !!procedurePending.value,
+)
 const canIndex = computed(
   () =>
     selected.value?.publicationStatus === 'DRAFT' &&
@@ -157,7 +164,7 @@ async function refreshIndexStatus() {
 }
 
 function select(id: string) {
-  if (busy.value || procedurePending.value) return
+  if (busy.value || revisionLocked.value) return
   stopPolling()
   selectionVersion++
   const version = selectionVersion
@@ -186,7 +193,7 @@ function select(id: string) {
   })
 }
 function newRevision() {
-  if (procedurePending.value) return
+  if (revisionLocked.value) return
   stopPolling()
   selectionVersion++
   selected.value = null
@@ -248,13 +255,17 @@ function upload() {
       data.append('file', original)
       uploadPending.value = { form: data, key }
     }
-    const value = await uploadDocument(
-      uploadPending.value.form,
-      await auth.token(),
-      signal,
-    )
+    try {
+      selected.value = await uploadDocument(
+        uploadPending.value.form,
+        await auth.token(),
+        signal,
+      )
+    } catch (failure) {
+      if (isUploadInputRejected(failure)) uploadPending.value = null
+      throw failure
+    }
     uploadPending.value = null
-    selected.value = value
     await loadList()
   })
 }
@@ -293,7 +304,13 @@ function validateSelectedProcedure() {
         signal,
       )
     } catch (failure) {
-      if (failure instanceof ApiError && [1001, 1004].includes(failure.code))
+      if (
+        hasResultCode(
+          failure,
+          RESULT_CODES.INVALID_REQUEST,
+          RESULT_CODES.CONFLICT,
+        )
+      )
         procedurePending.value = null
       throw failure
     }
@@ -535,7 +552,7 @@ function pageNumNext() {
           >资料系列<ElSelect
             v-model="seriesId"
             clearable
-            :disabled="!!uploadPending"
+            :disabled="busy || revisionLocked"
             @change="pageNumReset"
             ><ElOption
               v-for="row in seriesRows"
@@ -547,16 +564,14 @@ function pageNumNext() {
           :disabled="busy"
           @click="moreSeries"
           >更多系列</ElButton
-        ><ElButton
-          :disabled="busy || !!uploadPending || !!indexPending"
-          @click="newRevision"
+        ><ElButton :disabled="busy || revisionLocked" @click="newRevision"
           >上传新修订</ElButton
         >
         <ul>
           <li v-for="row in docs" :key="row.id">
             <ElButton
               link
-              :disabled="busy || !!uploadPending || !!indexPending"
+              :disabled="busy || revisionLocked"
               @click="select(row.id)"
               >{{ row.title }} · 修订 {{ row.revisionNumber }} ·
               {{ row.publicationStatus }}</ElButton

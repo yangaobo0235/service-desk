@@ -22,9 +22,16 @@ public interface IActionReceiptService {
     ActionReceiptEntity replay(IdentityDTO actor, String key, String hash);
 
     /**
-     * 原草稿根先于新的AI校验对账；同根不同语义拒绝，原结果不重新执行。
+     * 按动作键优先、草稿根其次核验已有回执的授权和摘要。
+     *
+     * @param actor 当前操作者
+     * @param key   正式请求键
+     * @param root  可选草稿根标识
+     * @param hash  当前动作内容摘要
+     * @return 同义已提交回执，均未命中时为空
      */
-    ActionReceiptEntity replayDraft(IdentityDTO actor, String root, String hash);
+    ActionReceiptEntity replayAction(IdentityDTO actor, String key, String root, String hash);
+
 
     /**
      * 原操作者查询动作回执，不向其他有权工单人员开放其动作键。

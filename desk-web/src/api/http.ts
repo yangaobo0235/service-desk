@@ -27,6 +27,11 @@ export class ApiError extends Error {
   }
 }
 
+/** 仅匹配服务端已解包的业务拒绝，保留传输未知与协议错误。 @author yangaobo */
+export function hasResultCode(failure: unknown, ...codes: number[]) {
+  return failure instanceof ApiError && codes.includes(failure.code)
+}
+
 /** 服务端等待秒数或HTTP日期均归一为毫秒，非法头不影响原始失败。 */
 export function retryDelay(response: Response): number | null {
   const value = response.headers.get('Retry-After')?.trim()

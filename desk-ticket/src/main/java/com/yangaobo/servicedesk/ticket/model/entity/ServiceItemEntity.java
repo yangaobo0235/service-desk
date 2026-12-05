@@ -89,8 +89,12 @@ public class ServiceItemEntity implements Serializable {
      * 非负，比较后递增。
      */
     private Long rowVersion;
-    /** 可受理的课堂或机房类型。 */
+    /**
+     * 可受理的课堂或机房类型。
+     */
     private String roomScope;
-    /** 负责分流的值班队列。 */
+    /**
+     * 负责分流的值班队列。
+     */
     private String dutyQueue;
 }

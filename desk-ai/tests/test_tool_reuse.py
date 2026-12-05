@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from servicedesk_ai.diagnosis.evidence_context import evidence_message
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.infrastructure.models import ModelToolCall
 from servicedesk_ai.repositories import runs
@@ -234,7 +235,7 @@ def reuse(monkeypatch):
         diagnosis_context_version=1,
         pipeline_config=SimpleNamespace(tool_version="v1"),
     )
-    payload = {"schema_version": 1, "items": [RunTools.evidence_message(source)]}
+    payload = {"schema_version": 1, "items": [evidence_message(source)]}
     row = {
         "id": "3" * 32,
         "run_id": parent.id,

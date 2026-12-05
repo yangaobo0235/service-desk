@@ -1,6 +1,7 @@
 package com.yangaobo.servicedesk.ticket.migration;
 
 import java.sql.SQLException;
+
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 
@@ -10,7 +11,9 @@ import org.flywaydb.core.api.migration.Context;
  * @author yangaobo
  */
 public class V10__campus_catalog_events extends BaseJavaMigration {
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void migrate(Context context) throws SQLException {
         try (var statement = context.getConnection().createStatement()) {

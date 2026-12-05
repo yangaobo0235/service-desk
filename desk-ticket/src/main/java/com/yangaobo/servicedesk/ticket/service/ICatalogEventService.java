@@ -35,6 +35,9 @@ public interface ICatalogEventService extends IService<CatalogEventEntity> {
      * 按有权目标分页读取变更历史。
      */
     PageVO<ServiceEventVO> events(IdentityDTO actor, ServiceEventsForm form);
-    /** 读取值班人员授权的场所或设备历史。 */
+
+    /**
+     * 读取值班人员授权的场所或设备历史。
+     */
     PageVO<ServiceEventVO> resourceEvents(IdentityDTO actor, ServiceEventsForm form, boolean room);
 }

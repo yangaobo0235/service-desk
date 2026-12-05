@@ -76,7 +76,9 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
                 () -> null);
     }
 
-    /** 按校园本地日期校验人工排班，比较和存储统一使用 UTC。 */
+    /**
+     * 按校园本地日期校验人工排班，比较和存储统一使用 UTC。
+     */
     private void applyWindow(OnsiteSlotEntity slot, OnsiteSlotForm form, LocalDateTime now) {
         var starts = form.getStartsAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
         var ends = form.getEndsAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
@@ -96,7 +98,9 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
         slot.setCapacity(form.getCapacity());
     }
 
-    /** 获取 UTC 预约时刻在学校所在地的日期。 */
+    /**
+     * 获取 UTC 预约时刻在学校所在地的日期。
+     */
     private java.time.LocalDate campusDay(LocalDateTime utc) {
         return utc.atOffset(ZoneOffset.UTC).atZoneSameInstant(CAMPUS_ZONE).toLocalDate();
     }
@@ -171,7 +175,9 @@ public class OnsiteSlotServiceImpl extends ServiceImpl<OnsiteSlotMapper, OnsiteS
                 });
     }
 
-    /** 先读出候选区间，再在有序锁定读中核验当前草稿和有效容量窗口。 */
+    /**
+     * 先读出候选区间，再在有序锁定读中核验当前草稿和有效容量窗口。
+     */
     private OnsiteSlotEntity lockForPublish(IdVersionForm form) {
         var candidate = baseMapper.selectById(form.getId());
         if (candidate == null) throw new BusinessException(CommonErrorCode.NOT_FOUND);

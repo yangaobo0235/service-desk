@@ -1,4 +1,5 @@
-import { query, request } from '../http'
+import { RESULT_CODES } from '../resultCodes'
+import { hasResultCode, query, request } from '../http'
 import {
   array,
   bool,
@@ -239,3 +240,13 @@ export function fact(value: unknown) {
   }
 }
 export type Fact = ReturnType<typeof fact>
+
+/** 参数、版本及来源被明确拒绝时，允许刷新任务后重新填写。 @author yangaobo */
+export function isTaskInputRejected(failure: unknown) {
+  return hasResultCode(
+    failure,
+    RESULT_CODES.INVALID_REQUEST,
+    RESULT_CODES.CONFLICT,
+    RESULT_CODES.SOURCE_WITHDRAWN,
+  )
+}

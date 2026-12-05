@@ -238,13 +238,19 @@ public class TicketActionController {
         PageVO<TicketEventVO> data = ticketService.events(currentActor.requireIdentity(), id, form);
         return Result.success(data);
     }
-    /** 登记课堂影响与临时措施。 */
+
+    /**
+     * 登记课堂影响与临时措施。
+     */
     @Operation(summary = "登记课堂影响与临时措施")
     @PostMapping("/teaching-impact")
     public Result<TicketActionReceiptVO> updateImpact(@PathVariable String id, @Valid @RequestBody TeachingImpactForm form) {
         return Result.success(ticketService.updateImpact(currentActor.requireIdentity(), id, form));
     }
-    /** 登记原故障目标复测。 */
+
+    /**
+     * 登记原故障目标复测。
+     */
     @Operation(summary = "登记原故障目标复测")
     @PostMapping("/retests")
     public Result<TicketActionReceiptVO> recordRetest(@PathVariable String id, @Valid @RequestBody TicketRetestForm form) {

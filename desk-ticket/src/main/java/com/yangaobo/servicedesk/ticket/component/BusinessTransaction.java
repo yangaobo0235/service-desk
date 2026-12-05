@@ -24,7 +24,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class BusinessTransaction {
     private final PlatformTransactionManager transactionManager;
 
-    /** 时段发布依赖范围锁，锁竞争后在全新事务重新读取日期和版本。 */
+    /**
+     * 时段发布依赖范围锁，锁竞争后在全新事务重新读取日期和版本。
+     */
     public <T> T executeRangeLocked(Supplier<T> action) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);

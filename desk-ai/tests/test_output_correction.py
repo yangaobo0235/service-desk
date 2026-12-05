@@ -8,10 +8,10 @@ import pytest
 from pydantic import ValidationError
 
 from servicedesk_ai.diagnosis.execution import RunWorker, ToolRound
+from servicedesk_ai.diagnosis.procedure_result import ModelOutputRejected
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.infrastructure.models import ModelMessage, ModelTool, ModelToolCall
 from servicedesk_ai.schemas.runs import HypothesisSuggestion, RunResult
-from servicedesk_ai.services.run_completion import ModelOutputRejected
 
 
 @pytest.mark.asyncio

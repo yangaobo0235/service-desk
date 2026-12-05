@@ -136,8 +136,14 @@ public interface ITicketService extends IService<TicketEntity> {
      * 按原动作键查询已提交回执。
      */
     TicketActionReceiptVO actionReceipt(IdentityDTO actor, String ticketId, String key);
-    /** 登记课堂影响与临时措施。 */
+
+    /**
+     * 登记课堂影响与临时措施。
+     */
     TicketActionReceiptVO updateImpact(IdentityDTO actor, String id, TeachingImpactForm form);
-    /** 登记原故障目标复测。 */
+
+    /**
+     * 登记原故障目标复测。
+     */
     TicketActionReceiptVO recordRetest(IdentityDTO actor, String id, TicketRetestForm form);
 }

@@ -37,6 +37,36 @@
     ORDER BY school_id
   </select>
 
+  <sql id="pageAccountIds">
+    <choose>
+      <when test="ids != null and !ids.isEmpty()">
+        user_id IN
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">
+          #{id}
+        </foreach>
+      </when>
+      <otherwise>1 = 0</otherwise>
+    </choose>
+  </sql>
+
+  <select id="rolesForAccounts" resultType="com.yangaobo.servicedesk.user.model.dto.AccountGrantDTO">
+    SELECT
+      user_id AS account_id,
+      role_code AS grant_value
+    FROM sys_user_role
+    WHERE <include refid="pageAccountIds"/>
+    ORDER BY user_id, role_code
+  </select>
+
+  <select id="scopesForAccounts" resultType="com.yangaobo.servicedesk.user.model.dto.AccountGrantDTO">
+    SELECT
+      user_id AS account_id,
+      school_id AS grant_value
+    FROM sys_user_school_scope
+    WHERE <include refid="pageAccountIds"/>
+    ORDER BY user_id, school_id
+  </select>
+
   <delete id="clearRoles">
     DELETE FROM sys_user_role WHERE user_id = #{id}
   </delete>

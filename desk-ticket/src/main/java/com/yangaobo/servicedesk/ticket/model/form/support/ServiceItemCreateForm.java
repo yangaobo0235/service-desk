@@ -79,10 +79,14 @@ public class ServiceItemCreateForm implements Serializable {
     @NotBlank
     @Size(max = 500)
     private String reason;
-    /** 可受理的课堂或机房类型。 */
+    /**
+     * 可受理的课堂或机房类型。
+     */
     @Pattern(regexp = "MULTIMEDIA_CLASSROOM|COMPUTER_LAB|BOTH")
     private String roomScope;
-    /** 负责分流的值班队列。 */
+    /**
+     * 负责分流的值班队列。
+     */
     @Pattern(regexp = "GENERAL|AV|LAB|NETWORK")
     private String dutyQueue;
 }

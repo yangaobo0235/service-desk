@@ -21,10 +21,10 @@ public interface CatalogEventMapper extends BaseMapper<CatalogEventEntity> {
     /**
      * 读取已授权目标的不可变变更事件，列表与统计复用相同条件。
      *
-     * @param resource    审计目标类型（服务项目、场所或设备）
-     * @param id          已授权项目或资格标识
-     * @param limit       已校验的页大小或扫描上限
-     * @param offset      已校验的非负分页偏移
+     * @param resource 审计目标类型（服务项目、场所或设备）
+     * @param id       已授权项目或资格标识
+     * @param limit    已校验的页大小或扫描上限
+     * @param offset   已校验的非负分页偏移
      * @return 按稳定顺序返回的有界结果
      */
     List<CatalogEventEntity> listEvents(@Param("resource") String resource, @Param("id") String id, @Param("limit") int limit, @Param("offset") long offset);
@@ -32,8 +32,8 @@ public interface CatalogEventMapper extends BaseMapper<CatalogEventEntity> {
     /**
      * 读取已授权目标的不可变变更事件的总数。
      *
-     * @param resource    审计目标类型（服务项目、场所或设备）
-     * @param id          已授权项目或资格标识
+     * @param resource 审计目标类型（服务项目、场所或设备）
+     * @param id       已授权项目或资格标识
      * @return 符合相同范围的总数
      */
     long countEvents(@Param("resource") String resource, @Param("id") String id);

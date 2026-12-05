@@ -232,7 +232,10 @@ public class ServiceItemServiceImpl extends ServiceImpl<ServiceItemMapper, Servi
         CatalogEventEntity event = events.receipt(actor, key, hash);
         return event == null ? null : query(actor, event.getServiceItemId());
     }
-    /** {@inheritDoc} */
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ServiceAdmission admit(String serviceItemId) {

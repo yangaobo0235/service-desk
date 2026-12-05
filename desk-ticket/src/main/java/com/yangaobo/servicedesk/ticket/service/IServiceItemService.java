@@ -51,9 +51,14 @@ public interface IServiceItemService extends IService<ServiceItemEntity> {
      * 停用阻止新开通和新明确项目受理。
      */
     ServiceItemVO disable(IdentityDTO actor, ServiceStatusForm form);
-    /** 锁定启用的教学服务项目，未分类工单由值班人员分流。 */
+
+    /**
+     * 锁定启用的教学服务项目，未分类工单由值班人员分流。
+     */
     ServiceAdmission admit(String serviceItemId);
 
-    /** 在操作者的学校范围内分页展示教学服务。 */
+    /**
+     * 在操作者的学校范围内分页展示教学服务。
+     */
     PageVO<EntitledServiceVO> available(IdentityDTO actor, SupportQueryForm form);
 }

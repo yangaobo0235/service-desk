@@ -7,9 +7,10 @@ import {
   type DiagnosticCheck,
   type DiagnosisTask,
   type TaskReceipt,
+  isTaskInputRejected,
 } from '../../api/diagnosis/taskApi'
 import type { CheckAnswerInput } from '../../api/diagnosis/types'
-import { ApiError, newRequestId } from '../../api/http'
+import { newRequestId } from '../../api/http'
 import { useOperation } from '../../composables/useOperation'
 import { useAuthStore } from '../../stores/authStore'
 
@@ -159,10 +160,7 @@ function save() {
         await auth.token(),
       )
     } catch (failure) {
-      if (
-        failure instanceof ApiError &&
-        [1001, 1004, 5103].includes(failure.code)
-      ) {
+      if (isTaskInputRejected(failure)) {
         pending.value = null
         selected.value = null
         await load()

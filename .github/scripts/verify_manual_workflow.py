@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import secrets
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -27,7 +28,14 @@ class Browser:
         self.client = httpx.Client(timeout=15, trust_env=False)
         self.csrf = ""
 
-    def raw(self, path: str, body: dict | None = None, *, ticket: bool = False) -> dict:
+    def raw(
+        self,
+        path: str,
+        body: dict | None = None,
+        *,
+        ticket: bool = False,
+        status: int | None = None,
+    ) -> dict:
         """不输出口令或请求体，错误诊断只包含安全响应。"""
         response = self.client.request(
             "GET" if body is None else "POST",
@@ -35,15 +43,25 @@ class Browser:
             json=body,
             headers={"X-CSRF-TOKEN": self.csrf} if self.csrf else {},
         )
+        if status is not None:
+            assert response.status_code == status, (path, response.status_code, status)
         value = response.json()
         assert isinstance(value, dict) and isinstance(value.get("code"), int), path
         assert value.get("traceId"), (path, "缺少追踪号")
         assert (value["code"] == 0) == response.is_success, (path, response.status_code)
         return value
 
-    def call(self, path: str, body: dict | None = None, *, ticket=False, code=0):
+    def call(
+        self,
+        path: str,
+        body: dict | None = None,
+        *,
+        ticket=False,
+        code=0,
+        status: int | None = None,
+    ):
         """核对明确错误码后返回数据，不能将跳过计为通过。"""
-        value = self.raw(path, body, ticket=ticket)
+        value = self.raw(path, body, ticket=ticket, status=status)
         assert value["code"] == code, (path, value)
         return value["data"]
 
@@ -161,6 +179,202 @@ class Workflow:
         """重新读取当前授权投影，避免沿用旧版本。"""
         return browser.call("tickets/" + ticket["id"], ticket=True)["ticket"]
 
+    def verify_last_slot(self, customer: Browser, technician: Browser, item_id: str) -> None:
+        """两个已准入工单竞争最后一个名额，核对重放、取消和容量回补。"""
+        requests = []
+        for _ in range(2):
+            ticket = customer.call("tickets", self.create_form(item_id), ticket=True)
+            self.action(technician, ticket, "accept")
+            self.action(
+                technician,
+                self.current(technician, ticket),
+                "onsite-eligibility",
+                onsiteEligible=True,
+                reason="校验课后排班",
+            )
+            requests.append(self.current(customer, ticket))
+        opens = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=5)
+        visit = (opens + timedelta(days=1)).replace(hour=4, minute=0, second=0)
+        slot = self.admin.call(
+            "admin/onsite-slot/add",
+            {
+                "schoolId": requests[0]["customerId"],
+                "serviceAreaCode": requests[0]["serviceAreaCode"],
+                "startsAt": visit.isoformat(),
+                "endsAt": (visit + timedelta(hours=1)).isoformat(),
+                "bookingOpensAt": opens.isoformat(),
+                "bookingClosesAt": visit.isoformat(),
+                "capacity": 1,
+            },
+            ticket=True,
+        )
+        self.admin.call(
+            "admin/onsite-slot/publish",
+            {"id": slot["id"], "rowVersion": slot["rowVersion"]},
+            ticket=True,
+        )
+        time.sleep(max(0, (opens - datetime.now(UTC)).total_seconds()) + 0.2)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = []
+            for ticket in requests:
+                path = f"tickets/{ticket['id']}/onsite-bookings"
+                form = {
+                    "slotId": slot["id"],
+                    "clientRequestId": key(),
+                    "rowVersion": ticket["rowVersion"],
+                }
+                attempts.append(
+                    (path, form, pool.submit(customer.call, path, form, ticket=True, status=201))
+                )
+        results = [(path, form, future.result()) for path, form, future in attempts]
+        assert sorted(row["status"] for _, _, row in results) == ["CONFIRMED", "REJECTED"]
+        assert (
+            self.admin.call("admin/onsite-slot/query", {"id": slot["id"]}, ticket=True)[
+                "reservedCount"
+            ]
+            == 1
+        )
+        for path, form, row in results:
+            assert customer.call(path, form, ticket=True, status=200)["id"] == row["id"]
+            if row["status"] == "REJECTED":
+                assert row["resultCode"] == "SOLD_OUT"
+                continue
+            customer.call(path, form | {"slotId": key()}, ticket=True, code=1004)
+            customer.call(
+                f"{path}/{row['id']}/cancel",
+                {"clientActionId": key(), "rowVersion": row["rowVersion"], "reason": "验收回补"},
+                ticket=True,
+            )
+        assert (
+            self.admin.call("admin/onsite-slot/query", {"id": slot["id"]}, ticket=True)[
+                "reservedCount"
+            ]
+            == 0
+        )
+        self.passed_case("最后一个预约名额竞争、重放、同键异义与取消回补")
+
+    def verify_campus_retests(self, customer: Browser, staff: Browser) -> None:
+        """四类教学故障沿原条件复测；替代措施只能恢复上课，不能直接结案。"""
+        cases = (
+            (
+                "TEACHING_AV",
+                "教室外接画面",
+                "多媒体教室",
+                "原电脑接外接一号口",
+                "原测试页可见",
+                "换用讲台电脑",
+            ),
+            (
+                "TERMINAL",
+                "机位登录",
+                "公共机房",
+                "原机位登录测试账号",
+                "进入教学桌面",
+                "暂用备用机位",
+            ),
+            (
+                "TEACHING_SOFTWARE",
+                "课程软件",
+                "公共机房",
+                "在原机位打开课程示例",
+                "示例可运行",
+                "换到相邻机位",
+            ),
+            (
+                "NETWORK",
+                "课程资源",
+                "多媒体教室",
+                "在原网络打开课程页",
+                "页面可读取",
+                "使用离线课件",
+            ),
+        )
+        for category, name, room, trigger, expected, workaround in cases:
+            item = self.admin.call(
+                "admin/service-item/add",
+                {
+                    "clientActionId": key(),
+                    "serviceCode": "retest_" + category.lower() + "_" + self.suffix,
+                    "category": category,
+                    "serviceName": name,
+                    "supportScope": room + "教学验证",
+                    "onsiteSupported": False,
+                    "reason": "隔离复测案例",
+                },
+                ticket=True,
+            )
+            form = self.create_form(item["id"]) | {
+                "title": name + "异常",
+                "symptom": trigger + "时未得到预期结果",
+                "serviceLocation": room,
+            }
+            ticket = customer.call("tickets", form, ticket=True)
+            self.action(staff, ticket, "accept")
+            self.action(
+                staff,
+                self.current(staff, ticket),
+                "context",
+                serviceItemId=item["id"],
+                supportContext=form["supportContext"],
+                serviceLocation=room,
+                serviceAreaCode=form["serviceAreaCode"],
+                reason="固定原复测条件",
+                faultTarget={
+                    "location": room,
+                    "functionKey": name,
+                    "trigger": trigger,
+                    "expected": expected,
+                },
+            )
+            self.action(
+                customer,
+                self.current(customer, ticket),
+                "teaching-impact",
+                teachingImpact="TEMPORARILY_RESTORED",
+                workaround=workaround,
+            )
+            current = self.current(staff, ticket)
+            assert (
+                current["teachingImpact"] == "TEMPORARILY_RESTORED"
+                and current["retestOutcome"] != "PASS"
+            )
+            staff.call(
+                f"tickets/{ticket['id']}/resolve",
+                {
+                    "rowVersion": current["rowVersion"],
+                    "clientActionId": key(),
+                    "resolutionType": "RESTORED",
+                    "content": "仅替代措施可用",
+                },
+                ticket=True,
+                code=1004,
+            )
+            self.action(
+                staff,
+                current,
+                "retests",
+                targetDigest=current["faultTarget"]["targetDigest"],
+                repairRound=current["repairRound"],
+                diagnosisContextVersion=current["diagnosisContextVersion"],
+                observed=expected,
+                outcome="PASS",
+            )
+            self.action(
+                staff,
+                self.current(staff, ticket),
+                "resolve",
+                resolutionType="RESTORED",
+                content=expected,
+            )
+            self.action(customer, self.current(customer, ticket), "confirm")
+            closed = self.current(customer, ticket)
+            assert (closed["status"], closed["retestOutcome"], closed["resolutionType"]) == (
+                "CLOSED",
+                "PASS",
+                "RESTORED",
+            )
+            self.passed_case(name + "：临时恢复、原条件复测、师生确认结案")
+
     def run(self) -> None:
         """验证身份、安全、资格、竞争、通知与人工闭环。"""
         a, b = self.organization("customer-a-"), self.organization("customer-b-")
@@ -176,6 +390,15 @@ class Workflow:
             "second-", self.me["organizationId"], ["TECHNICIAN"], [a["id"]]
         )
         self.passed_case("首次改密与角色客户范围")
+        page = self.admin.call("admin/account/list", {"keyword": staff_name})
+        assert page["total"] == "1" and len(page["records"]) == 1
+        listed = page["records"][0]
+        assert listed["id"] == staff_row["id"]
+        assert set(listed["roles"]) == {"SERVICE_AGENT", "TECHNICIAN"}
+        assert listed["customerIds"] == [a["id"]]
+        empty = self.admin.call("admin/account/list", {"keyword": staff_name, "pageNum": 2})
+        assert empty["total"] == "1" and empty["records"] == []
+        self.passed_case("账号分页批量授权映射与空页总数")
 
         token = customer.csrf
         customer.csrf = "wrong-csrf"
@@ -196,7 +419,7 @@ class Workflow:
             "category": "TERMINAL",
             "serviceName": "Windows办公终端",
             "supportScope": "Windows 11用户侧低风险排查",
-            "onsiteSupported": False,
+            "onsiteSupported": True,
             "reason": "隔离案例",
         }
         item = self.admin.call("admin/service-item/add", item_form, ticket=True)
@@ -213,6 +436,8 @@ class Workflow:
         catalog = customer.call("tickets/service-items", ticket=True)
         assert any(row["item"]["id"] == item["id"] for row in catalog["records"])
         self.passed_case("教学目录直接向师生开放")
+        self.verify_last_slot(customer, staff, item["id"])
+        self.verify_campus_retests(customer, staff)
 
         form = self.create_form(item["id"])
         with ThreadPoolExecutor(max_workers=2) as pool:

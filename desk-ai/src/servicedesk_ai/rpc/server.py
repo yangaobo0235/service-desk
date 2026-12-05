@@ -73,6 +73,7 @@ class RpcSecurity(grpc.aio.ServerInterceptor):
         )
 
         async def call(request: Message, context: grpc.aio.ServicerContext) -> Message:
+            """在校验调用方与剩余时限后，将追踪上下文和预算传给业务处理器。"""
             if expected is None or not secrets.compare_digest(
                 headers.get("authorization", ""), "Bearer " + expected
             ):

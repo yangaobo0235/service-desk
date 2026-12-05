@@ -19,7 +19,9 @@ public interface DeviceMapper extends BaseMapper<DeviceEntity> {
      */
     DeviceEntity lock(@Param("id") String id);
 
-    /** 读取所属场所提供的当前地址。 */
+    /**
+     * 读取所属场所提供的当前地址。
+     */
     DeviceEntity readWithRoom(@Param("id") String id);
 
     /**

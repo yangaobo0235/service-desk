@@ -55,16 +55,27 @@ public class DeviceUpdateForm extends IdVersionForm implements Serializable {
     @Schema(description = "可选现场区域代码。")
     @Pattern(regexp = "[A-Z0-9_-]{1,32}")
     private String serviceAreaCode;
-    /** 原动作标识。 */
-    @NotBlank @Identifier
+    /**
+     * 原动作标识。
+     */
+    @NotBlank
+    @Identifier
     private String clientActionId;
-    /** 管理操作原因。 */
-    @NotBlank @Size(max = 500)
+    /**
+     * 管理操作原因。
+     */
+    @NotBlank
+    @Size(max = 500)
     private String reason;
-    /** 资产所在场所。 */
-    @NotBlank @Identifier
+    /**
+     * 资产所在场所。
+     */
+    @NotBlank
+    @Identifier
     private String roomId;
-    /** 机房的可选机位号。 */
+    /**
+     * 机房的可选机位号。
+     */
     @Size(max = 64)
     private String stationCode;
 }

@@ -131,8 +131,8 @@ class ActionReceiptTest {
      */
     @Test
     void rootReplayRequiresIdenticalMeaning() {
-        assertSame(receipt, service.replayDraft(actor, "1".repeat(32), "e".repeat(64)));
-        assertThrows(BusinessException.class, () -> service.replayDraft(actor, "1".repeat(32), "0".repeat(64)));
+        assertSame(receipt, service.replayAction(actor, "3".repeat(32), "1".repeat(32), "e".repeat(64)));
+        assertThrows(BusinessException.class, () -> service.replayAction(actor, "3".repeat(32), "1".repeat(32), "0".repeat(64)));
     }
 
     /**

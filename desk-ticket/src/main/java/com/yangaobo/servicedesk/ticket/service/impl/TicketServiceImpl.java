@@ -20,10 +20,12 @@ import com.yangaobo.servicedesk.ticket.error.TicketErrorCode;
 import com.yangaobo.servicedesk.ticket.mapper.DeviceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ProductModelMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketEventMapper;
+import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.model.dto.support.ServiceAdmission;
 import com.yangaobo.servicedesk.ticket.model.dto.support.DraftValidation;
 import com.yangaobo.servicedesk.ticket.model.entity.DeviceEntity;
+import com.yangaobo.servicedesk.ticket.model.entity.TeachingSpaceEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.ActionReceiptEntity;
 import com.yangaobo.servicedesk.ticket.model.enums.TicketActionTypeEnum;
 import com.yangaobo.servicedesk.ticket.service.IActionReceiptService;
@@ -86,8 +88,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
     private final TicketEventMapper eventMapper;
     private final ITicketEventService timelineService;
     private final IServiceItemService serviceItems;
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper spaces;
+    private final TeachingSpaceMapper spaces;
     private final DeviceMapper deviceMapper;
     private final ProductModelMapper modelMapper;
     private final RequestDigest digest;
@@ -128,22 +129,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     if (replay != null) return TicketViews.of(replay);
                     ServiceAdmission admission =
                             serviceItems.admit(form.getServiceItemId());
-                    var room = form.getRoomId() == null ? null : spaces.lock(actor.getOrganizationId(), form.getRoomId());
-                    if (form.getRoomId() != null && (room == null || !"ACTIVE".equals(room.getStatus())))
-                        throw new BusinessException(CommonErrorCode.NOT_FOUND);
-                    if (room != null && admission.getItem() != null && !"BOTH".equals(admission.getItem().getRoomScope())
-                            && !room.getRoomKind().equals(admission.getItem().getRoomScope()))
-                        throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-                    DeviceEntity device =
-                            form.getDeviceId() == null
-                                    ? null
-                                    : deviceMapper.lock(form.getDeviceId());
-                    if (form.getDeviceId() != null
-                            && (device == null
-                            || !actor.getOrganizationId().equals(device.getCustomerId())
-                            || (room != null && !room.getId().equals(device.getRoomId()))
-                            || !"ACTIVE".equals(device.getStatus())))
-                        throw new BusinessException(DeviceErrorCode.DEVICE_INELIGIBLE);
+                    TeachingSpaceEntity room = lockReportRoom(actor, form, admission);
+                    DeviceEntity device = lockReportDevice(actor, form, room);
                     LocalDateTime now = baseMapper.decisionTime();
                     draftClient.requireValid(validation, now);
                     TicketEntity ticket = new TicketEntity();
@@ -206,6 +193,48 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                     TicketEntity replay = creationReceipt(actor, form.getClientRequestId(), form.getSourceDraftRootId(), hash);
                     return replay == null ? null : TicketViews.of(replay);
                 });
+    }
+
+    /**
+     * 锁定报修地点，核验本校范围与服务项目可接收的教室类型。
+     *
+     * @param actor     报修人身份
+     * @param form      原始建单表单
+     * @param admission 本次服务项目的准入结果
+     * @return 已锁定的场所，人工填写地点时为空
+     */
+    private TeachingSpaceEntity lockReportRoom(
+            IdentityDTO actor, TicketCreateForm form, ServiceAdmission admission) {
+        TeachingSpaceEntity room = form.getRoomId() == null ? null : spaces.lock(actor.getOrganizationId(), form.getRoomId());
+        if (form.getRoomId() != null && (room == null || !"ACTIVE".equals(room.getStatus())))
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        if (room != null && admission.getItem() != null && !"BOTH".equals(admission.getItem().getRoomScope())
+                && !room.getRoomKind().equals(admission.getItem().getRoomScope()))
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        return room;
+    }
+
+    /**
+     * 在场所锁之后读取可选设备，核对学校、位置和启用状态。
+     *
+     * @param actor 报修人身份
+     * @param form  原始建单表单
+     * @param room  已核验的可选场所
+     * @return 已锁定的设备，未选择设备时为空
+     */
+    private DeviceEntity lockReportDevice(
+            IdentityDTO actor, TicketCreateForm form, TeachingSpaceEntity room) {
+        DeviceEntity device =
+                form.getDeviceId() == null
+                        ? null
+                        : deviceMapper.lock(form.getDeviceId());
+        if (form.getDeviceId() != null
+                && (device == null
+                || !actor.getOrganizationId().equals(device.getCustomerId())
+                || (room != null && !room.getId().equals(device.getRoomId()))
+                || !"ACTIVE".equals(device.getStatus())))
+            throw new BusinessException(DeviceErrorCode.DEVICE_INELIGIBLE);
+        return device;
     }
 
     /**
@@ -408,7 +437,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         String hash = digest.actionHash(type, id, form);
         TicketEntity initial = readable(actor, baseMapper.selectById(id));
         SupportAuthorization.agent(actor, initial.getCustomerId());
-        ActionReceiptEntity replay = replayAction(actor, form.getClientActionId(),
+        ActionReceiptEntity replay = receiptService.replayAction(actor, form.getClientActionId(),
                 objectMapper.valueToTree(form).path("sourceDraftRootId").asText(null), hash);
         if (replay != null) return receiptService.view(replay);
         if (!identityClient
@@ -483,7 +512,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
     @Override
     public TicketActionReceiptVO requestInformation(
             IdentityDTO actor, String id, TicketInformationForm form) {
-        ActionReceiptEntity original = replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
+        ActionReceiptEntity original = receiptService.replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
                 digest.actionHash("NEED_INFO", id, form));
         if (original != null) return receiptService.view(original);
         DraftValidation validation = validateDraftAction(actor, id, form, form.getSourceDraftId(), "REQUEST_INFORMATION");
@@ -535,7 +564,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
      */
     @Override
     public TicketActionReceiptVO comment(IdentityDTO actor, String id, TicketCommentForm form) {
-        ActionReceiptEntity original = replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
+        ActionReceiptEntity original = receiptService.replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
                 digest.actionHash("COMMENTED", id, form));
         if (original != null) return receiptService.view(original);
         DraftValidation validation = validateDraftAction(actor, id, form, form.getSourceDraftId(), "ADD_RECORD");
@@ -564,7 +593,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
      */
     @Override
     public TicketActionReceiptVO resolve(IdentityDTO actor, String id, TicketResolveForm form) {
-        ActionReceiptEntity original = replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
+        ActionReceiptEntity original = receiptService.replayAction(actor, form.getClientActionId(), form.getSourceDraftRootId(),
                 digest.actionHash("RESOLVED", id, form));
         if (original != null) return receiptService.view(original);
         DraftValidation validation = validateDraftAction(actor, id, form, form.getSourceDraftId(), "RESOLVE_TICKET");
@@ -782,7 +811,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         return transactions.execute(
                 () -> {
                     TicketEntity ticket = readable(actor, baseMapper.lock(id));
-                    ActionReceiptEntity replay = replayAction(actor, form.getClientActionId(),
+                    ActionReceiptEntity replay = receiptService.replayAction(actor, form.getClientActionId(),
                             objectMapper.valueToTree(form).path("sourceDraftRootId").asText(null), hash);
                     if (replay != null) return receiptService.view(replay);
                     if (!ticket.getRowVersion().equals(form.getRowVersion()))
@@ -803,7 +832,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                 },
                 () -> {
                     readable(actor, baseMapper.selectById(id));
-                    ActionReceiptEntity old = replayAction(actor, form.getClientActionId(),
+                    ActionReceiptEntity old = receiptService.replayAction(actor, form.getClientActionId(),
                             objectMapper.valueToTree(form).path("sourceDraftRootId").asText(null), hash);
                     return old == null ? null : receiptService.view(old);
                 });
@@ -831,7 +860,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
      * 原建单键在当前本人及原组织权限内读取。
      */
     private TicketEntity creationReceipt(IdentityDTO actor, String key, String root, String hash) {
-        ActionReceiptEntity receipt = replayAction(actor, key, root, hash);
+        ActionReceiptEntity receipt = receiptService.replayAction(actor, key, root, hash);
         return receipt == null ? null : readable(actor, baseMapper.selectById(receipt.getTicketId()));
     }
 
@@ -988,14 +1017,6 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
     }
 
     /**
-     * 本地原键和草稿根均先于远端校验；同根相同最终语义复用正式结果。
-     */
-    private ActionReceiptEntity replayAction(IdentityDTO actor, String key, String root, String hash) {
-        ActionReceiptEntity value = receiptService.replay(actor, key, hash);
-        return value == null ? receiptService.replayDraft(actor, root, hash) : value;
-    }
-
-    /**
      * 校验公开业务标识。
      */
     private void identifier(String value) {
@@ -1021,7 +1042,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         void apply(TicketEntity ticket, LocalDateTime now, ObjectNode metadata);
     }
 
-    /** 校验课堂替代措施，保留真实影响。 */
+    /**
+     * 校验课堂替代措施，保留真实影响。
+     */
     private void applyImpact(TicketEntity ticket, String impact, String workaround) {
         if ("TEMPORARILY_RESTORED".equals(impact) && (workaround == null || workaround.isBlank()))
             throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
@@ -1029,7 +1052,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
         ticket.setWorkaround(workaround);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TicketActionReceiptVO updateImpact(IdentityDTO actor, String id, TeachingImpactForm form) {
         return mutate(actor, id, form, "IMPACT_UPDATED", form, "PUBLIC", "更新课堂影响", null,
@@ -1044,7 +1069,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketEntity>
                 });
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TicketActionReceiptVO recordRetest(IdentityDTO actor, String id, TicketRetestForm form) {
         return mutate(actor, id, form, "RETEST_RECORDED", form, "PUBLIC", form.getObserved(), null,

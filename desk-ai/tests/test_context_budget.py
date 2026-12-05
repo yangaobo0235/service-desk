@@ -61,8 +61,8 @@ def test_estimate_counts_decoded_messages_and_all_tool_contracts():
 
 def test_historical_procedure_locators_keep_keys_without_granting_content():
     """跨轮规程可定位而不必重搜，目录不携带正文或可引用来源号。"""
+    from servicedesk_ai.diagnosis.evidence_context import knowledge_candidates
     from servicedesk_ai.services.evidence import Evidence
-    from servicedesk_ai.services.run_tools import knowledge_candidates
 
     item = Evidence(
         id="a" * 32,

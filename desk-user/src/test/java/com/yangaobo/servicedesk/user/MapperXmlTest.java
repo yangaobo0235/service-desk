@@ -143,6 +143,21 @@ class MapperXmlTest {
     }
 
     /**
+     * 账号分页的两类关联只读取本页标识，空页条件不能扩大范围。
+     */
+    @Test
+    void grantQueriesBindOnlyPageIds() {
+        for (String query : List.of("AccountMapper.rolesForAccounts", "AccountMapper.scopesForAccounts")) {
+            var statement = configuration.getMappedStatement(PREFIX + query);
+            Map<String, Object> page = Map.of("ids", List.of("account-a", "account-b"));
+            BoundSql bound = statement.getBoundSql(page);
+            assertTrue(bound.getSql().contains("user_id IN"));
+            assertEquals(page.get("ids"), values(bound, page));
+            assertTrue(statement.getBoundSql(Map.of("ids", List.of())).getSql().contains("1 = 0"));
+        }
+    }
+
+    /**
      * 有效空mapper可以注册接口，不要求预建无用SQL。
      */
     @Test

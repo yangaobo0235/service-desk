@@ -8,11 +8,15 @@ import com.yangaobo.servicedesk.ticket.model.form.support.ServiceStatusForm;
 import com.yangaobo.servicedesk.ticket.component.RequestDigest;
 import com.yangaobo.servicedesk.ticket.component.BusinessTransaction;
 import com.yangaobo.servicedesk.ticket.service.ICatalogEventService;
+
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
+
 import lombok.RequiredArgsConstructor;
+
 import java.util.function.Supplier;
+
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.yangaobo.servicedesk.api.user.dto.IdentityDTO;
 import com.yangaobo.servicedesk.common.base.PageVO;
@@ -27,23 +31,28 @@ import org.springframework.stereotype.Service;
 
 /**
  * 按当前操作者的学校范围展示启用场所。
+ *
  * @author yangaobo
  */
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name="desk.ticket.enabled",havingValue="true",matchIfMissing=true)
-public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,TeachingSpaceEntity> implements ITeachingSpaceService {
+@ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
+public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper, TeachingSpaceEntity> implements ITeachingSpaceService {
     private final ICatalogEventService events;
     private final BusinessTransaction transactions;
     private final RequestDigest digest;
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageVO<TeachingSpaceVO> available(IdentityDTO actor, SupportQueryForm form) {
         return list(actor, form, false);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageVO<TeachingSpaceVO> list(IdentityDTO actor, SupportQueryForm form, boolean management) {
         String school = SupportAuthorization.customer(actor, form.getCustomerId());
@@ -54,7 +63,10 @@ public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,Te
                 .stream().map(TeachingSpaceVO::of).toList();
         return PageVO.of(records, total, form);
     }
-    /** {@inheritDoc} */
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TeachingSpaceVO query(IdentityDTO actor, String id, boolean management) {
         var room = baseMapper.selectById(id);
@@ -67,7 +79,9 @@ public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,Te
         return TeachingSpaceVO.of(room);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TeachingSpaceVO saveSpace(IdentityDTO actor, TeachingSpaceForm form, boolean create) {
         SupportAuthorization.agent(actor, form.getSchoolId());
@@ -110,7 +124,9 @@ public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,Te
         });
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TeachingSpaceVO retire(IdentityDTO actor, ServiceStatusForm form) {
         var visible = query(actor, form.getId(), true);
@@ -131,7 +147,9 @@ public class TeachingSpaceServiceImpl extends ServiceImpl<TeachingSpaceMapper,Te
         });
     }
 
-    /** 在原键回执核验与本地写事务间处理并发重放。 */
+    /**
+     * 在原键回执核验与本地写事务间处理并发重放。
+     */
     private TeachingSpaceVO change(IdentityDTO actor, String key, String hash, Supplier<TeachingSpaceVO> write) {
         Supplier<TeachingSpaceVO> replay = () -> {
             var event = events.receipt(actor, key, hash);

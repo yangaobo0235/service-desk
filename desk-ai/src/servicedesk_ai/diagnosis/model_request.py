@@ -7,7 +7,13 @@ import json
 from pydantic import ValidationError
 
 from servicedesk_ai.diagnosis.budget import final_context
+from servicedesk_ai.diagnosis.evidence_context import knowledge_candidates
 from servicedesk_ai.diagnosis.grounding import GroundingRejected
+from servicedesk_ai.diagnosis.procedure_result import (
+    ModelOutputRejected,
+    missing_procedure_fields,
+    restoration_source_numbers,
+)
 from servicedesk_ai.infrastructure.models import (
     ModelMessage,
     ModelRequest,
@@ -17,12 +23,6 @@ from servicedesk_ai.infrastructure.models import (
 from servicedesk_ai.schemas.runs import ProcedureResult, RunResult
 from servicedesk_ai.schemas.tasks import TaskEnvironment
 from servicedesk_ai.services.evidence import Evidence
-from servicedesk_ai.services.run_completion import (
-    ModelOutputRejected,
-    missing_procedure_fields,
-    restoration_source_numbers,
-)
-from servicedesk_ai.services.run_tools import knowledge_candidates
 
 DISCOVERY_PHASE = ModelMessage(
     role="system",

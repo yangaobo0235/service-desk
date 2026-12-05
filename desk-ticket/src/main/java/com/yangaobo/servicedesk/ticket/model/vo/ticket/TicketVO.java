@@ -255,25 +255,45 @@ public class TicketVO implements Serializable {
      */
     @Schema(description = "本轮已提醒时刻，续期清空")
     private Instant followUpNotifiedAt;
-    /** 课堂当前影响。 */
+    /**
+     * 课堂当前影响。
+     */
     private String teachingImpact;
-    /** 临时恢复措施。 */
+    /**
+     * 临时恢复措施。
+     */
     private String workaround;
-    /** 原功能与复测条件。 */
+    /**
+     * 原功能与复测条件。
+     */
     private JsonNode faultTarget;
-    /** 维修轮次。 */
+    /**
+     * 维修轮次。
+     */
     private Integer repairRound;
-    /** 当前轮最近一次有效复测结果。 */
+    /**
+     * 当前轮最近一次有效复测结果。
+     */
     private String retestOutcome;
-    /** 同单最近复测事件序号。 */
+    /**
+     * 同单最近复测事件序号。
+     */
     @JsonSerialize(using = DecimalStringSerializer.class)
     private Long retestSequence;
-    /** 核实后的复测目标摘要。 */
+    /**
+     * 核实后的复测目标摘要。
+     */
     private String targetDigest;
-    /** 分流队列。 */
+    /**
+     * 分流队列。
+     */
     private String dutyQueue;
-    /** 确认的教学场所。 */
+    /**
+     * 确认的教学场所。
+     */
     private String roomId;
-    /** 受理当时的场所。 */
+    /**
+     * 受理当时的场所。
+     */
     private JsonNode roomSnapshot;
 }

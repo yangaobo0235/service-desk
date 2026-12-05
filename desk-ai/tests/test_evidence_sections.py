@@ -9,11 +9,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 from desk_contracts.knowledge.v1.source_pb2 import KnowledgeSource
+from servicedesk_ai.diagnosis.evidence_context import evidence_message
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.schemas.indexing import ProcessingConfig
 from servicedesk_ai.services.evidence import Evidence, EvidenceService, complete_knowledge_numbers
 from servicedesk_ai.services.parsing import build_manifest, parse_markdown
-from servicedesk_ai.services.run_tools import RunTools
 
 
 @pytest.mark.asyncio
@@ -42,7 +42,7 @@ async def test_search_preview_never_grants_full_read_or_continuation(monkeypatch
     )
     values = service.add.call_args.kwargs
     item = Evidence(id="d" * 32, number=1, **values)
-    wire = RunTools.evidence_message(item)
+    wire = evidence_message(item)
     assert wire["usageKind"] == "METADATA"
     assert wire["complete"] is False
     assert wire["readFromOffset"] == 0

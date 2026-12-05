@@ -50,7 +50,9 @@ import com.yangaobo.servicedesk.knowledge.model.form.DocumentProcedureForm;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
+
+import com.yangaobo.servicedesk.knowledge.component.OriginalFileValidator;
+
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -58,14 +60,12 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RedissonClient;
@@ -138,7 +138,7 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
             } catch (NoSuchAlgorithmException impossible) {
                 throw new IllegalStateException(impossible);
             }
-            long size = stageOriginal(input, temporary, sha, markdown);
+            long size = OriginalFileValidator.stage(input, temporary, sha, markdown);
             String fileSha = HexFormat.of().formatHex(sha.digest());
             String hash =
                     knowledgeDigest.hash(
@@ -760,66 +760,6 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
     }
 
     /**
-     * 有界复制与验证原件，计算其真实字节摘要；临时路径由上传用例负责清理。
-     *
-     * @param input     原件输入流
-     * @param temporary 本次上传的暂存路径
-     * @param digest    原件摘要计算器
-     * @param markdown  是否为 Markdown 原件
-     * @return 校验通过的原件字节数
-     * @throws IOException 暂存读写失败
-     */
-    private long stageOriginal(InputStream input, Path temporary, MessageDigest digest, boolean markdown)
-            throws IOException {
-        long size = 0;
-        try (var output = Files.newOutputStream(temporary)) {
-            byte[] buffer = new byte[65536];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                size += count;
-                if (size > (markdown ? 1048576 : 20971520))
-                    throw new BusinessException(CommonErrorCode.PAYLOAD_TOO_LARGE);
-                output.write(buffer, 0, count);
-                digest.update(buffer, 0, count);
-            }
-        }
-        if (size == 0)
-            throw new BusinessException(
-                    markdown ? CommonErrorCode.INVALID_REQUEST : DocumentErrorCode.EMPTY_PDF);
-        if (markdown) validateMarkdown(Files.readAllBytes(temporary));
-        else
-            try (var header = Files.newInputStream(temporary)) {
-                if (!Arrays.equals(
-                        header.readNBytes(5), "%PDF-".getBytes(StandardCharsets.US_ASCII)))
-                    throw new BusinessException(DocumentErrorCode.INVALID_PDF_TYPE);
-            }
-        return size;
-    }
-
-    /**
-     * 原件保留真实字节，HTML与远程资源不进入可显示知识。
-     */
-    private void validateMarkdown(byte[] bytes) {
-        try {
-            String text =
-                    StandardCharsets.UTF_8
-                            .newDecoder()
-                            .onMalformedInput(CodingErrorAction.REPORT)
-                            .decode(ByteBuffer.wrap(bytes))
-                            .toString();
-            if (text.isBlank()
-                    || text.indexOf(0) >= 0
-                    || Pattern.compile(
-                            "<\\s*(?:/?[a-zA-Z]|!--)|!\\[[^\\]]*\\]\\(\\s*(?:https?:|//|data:)",
-                            Pattern.CASE_INSENSITIVE)
-                    .matcher(text)
-                    .find()) throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-        } catch (CharacterCodingException malformed) {
-            throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
-        }
-    }
-
-    /**
      * 版本冲突不覆盖新草稿。
      */
     private void version(DocumentEntity document, long expected) {
@@ -897,7 +837,9 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
         return IdentifierGenerator.next();
     }
 
-    /** 将人工审核绑定到修订、原件、受众和顺序无关的适用规则。 */
+    /**
+     * 将人工审核绑定到修订、原件、受众和顺序无关的适用规则。
+     */
     private String reviewDigest(DocumentEntity document) {
         var scope = view(document).getRules().stream().map(knowledgeDigest::hash).sorted().toList();
         var series = documentSeriesMapper.selectById(document.getSeriesId());

@@ -9,18 +9,18 @@ from unittest.mock import AsyncMock
 import pytest
 
 from servicedesk_ai.diagnosis.model_request import result_schema
+from servicedesk_ai.diagnosis.procedure_result import (
+    ModelOutputRejected,
+    bind_procedure_dependencies,
+    expand_procedure_result,
+)
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.repositories import tasks
 from servicedesk_ai.schemas.procedures import ProcedureCheck, ProcedureDefinition
 from servicedesk_ai.schemas.runs import HypothesisSuggestion, ProcedureResult, RunResult
 from servicedesk_ai.schemas.tasks import CheckProposal, HypothesisState
 from servicedesk_ai.services.evidence import Evidence
-from servicedesk_ai.services.run_completion import (
-    ModelOutputRejected,
-    RunCompletion,
-    bind_procedure_dependencies,
-    expand_procedure_result,
-)
+from servicedesk_ai.services.run_completion import RunCompletion
 from servicedesk_ai.services.run_reads import citation_excerpt
 
 

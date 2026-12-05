@@ -106,26 +106,48 @@ public class ServiceAuditStateVO implements Serializable {
      */
     @Schema(description = "变更时的onsiteSupported，不适用时为空。")
     private Boolean onsiteSupported;
-    /** 目录变更快照中的roomId。 */
+    /**
+     * 目录变更快照中的roomId。
+     */
     private String roomId;
-    /** 目录变更快照中的schoolId。 */
+    /**
+     * 目录变更快照中的schoolId。
+     */
     private String schoolId;
-    /** 目录变更快照中的roomCode。 */
+    /**
+     * 目录变更快照中的roomCode。
+     */
     private String roomCode;
-    /** 目录变更快照中的roomKind。 */
+    /**
+     * 目录变更快照中的roomKind。
+     */
     private String roomKind;
-    /** 目录变更快照中的roomLabel。 */
+    /**
+     * 目录变更快照中的roomLabel。
+     */
     private String roomLabel;
-    /** 目录变更快照中的buildingName。 */
+    /**
+     * 目录变更快照中的buildingName。
+     */
     private String buildingName;
-    /** 目录变更快照中的campusName。 */
+    /**
+     * 目录变更快照中的campusName。
+     */
     private String campusName;
-    /** 目录变更快照中的stationCode。 */
+    /**
+     * 目录变更快照中的stationCode。
+     */
     private String stationCode;
-    /** 目录变更快照中的roomScope。 */
+    /**
+     * 目录变更快照中的roomScope。
+     */
     private String roomScope;
-    /** 目录变更快照中的dutyQueue。 */
+    /**
+     * 目录变更快照中的dutyQueue。
+     */
     private String dutyQueue;
-    /** 目录变更快照中的serviceAreaCode。 */
+    /**
+     * 目录变更快照中的serviceAreaCode。
+     */
     private String serviceAreaCode;
 }

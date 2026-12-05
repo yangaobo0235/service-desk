@@ -12,6 +12,7 @@ import com.yangaobo.servicedesk.ticket.component.IdentityVerificationClient;
 import com.yangaobo.servicedesk.ticket.mapper.DeviceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ProductModelMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
+import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.service.IServiceItemService;
 import com.yangaobo.servicedesk.ticket.service.ISupportAccessService;
@@ -33,8 +34,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "desk.ticket.enabled", havingValue = "true", matchIfMissing = true)
 public class SupportAccessServiceImpl implements ISupportAccessService {
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper spaces;
+    private final TeachingSpaceMapper spaces;
     private final IdentityVerificationClient identities;
     private final IServiceItemService serviceItems;
     private final BusinessTransaction transactions;

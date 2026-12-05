@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from desk_contracts.knowledge.v1.source_pb2 import KnowledgeSource
+from servicedesk_ai.diagnosis.evidence_context import evidence_message
 from servicedesk_ai.diagnosis.execution import RunWorker
 from servicedesk_ai.diagnosis.grounding import (
     GroundingRejected,
@@ -17,11 +18,11 @@ from servicedesk_ai.diagnosis.grounding import (
     candidate_passages,
     review_request,
 )
+from servicedesk_ai.diagnosis.procedure_result import ModelOutputRejected
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.infrastructure.models import ModelToolCall
 from servicedesk_ai.schemas.runs import RunResult
 from servicedesk_ai.services.evidence import Evidence, EvidenceService
-from servicedesk_ai.services.run_completion import ModelOutputRejected
 from servicedesk_ai.services.run_tools import RunTools
 
 
@@ -221,7 +222,7 @@ def test_message_provenance_survives_final_context(role):
         locator={},
         source_version={"message_role": role} if role else {},
     )
-    payload = RunTools.evidence_message(source)
+    payload = evidence_message(source)
     messages = final_context(
         [ModelMessage(role="tool", tool_call_id="x", content=json.dumps([payload]))]
     )

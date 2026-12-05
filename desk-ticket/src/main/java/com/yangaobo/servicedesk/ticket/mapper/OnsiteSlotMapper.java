@@ -19,7 +19,9 @@ public interface OnsiteSlotMapper extends BaseMapper<OnsiteSlotEntity> {
      */
     OnsiteSlotEntity lock(@Param("id") String id);
 
-    /** 按学校、区域及本地日期顺序锁定完整索引区间。 */
+    /**
+     * 按学校、区域及本地日期顺序锁定完整索引区间。
+     */
     List<OnsiteSlotEntity> lockDay(@Param("school") String school, @Param("area") String area,
                                    @Param("dayStart") LocalDateTime dayStart, @Param("dayEnd") LocalDateTime dayEnd);
 

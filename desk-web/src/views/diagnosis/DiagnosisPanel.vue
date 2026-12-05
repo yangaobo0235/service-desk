@@ -4,6 +4,7 @@ import { useIntakeStore } from '../../stores/intakeStore'
 import RunFeedback from './RunFeedback.vue'
 import ServiceMark from '../../components/ServiceMark.vue'
 import ChatTranscript from './ChatTranscript.vue'
+import ConversationHistoryDrawer from './ConversationHistoryDrawer.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   ElDrawer,
@@ -69,6 +70,7 @@ import {
   type DiagnosisTask,
   type TaskReceipt,
   type Fact,
+  isTaskInputRejected,
 } from '../../api/diagnosis/taskApi'
 import TaskChecks from './TaskChecks.vue'
 import TaskEventHistory from './TaskEventHistory.vue'
@@ -465,10 +467,7 @@ async function taskMutation<T>(
   try {
     return await operation()
   } catch (failure) {
-    if (
-      failure instanceof ApiError &&
-      [1001, 1004, 5103].includes(failure.code)
-    ) {
+    if (isTaskInputRejected(failure)) {
       rejected()
       notice.value = '本次操作已被拒绝，请刷新任务状态、调整输入后重新提交。'
     }
@@ -701,23 +700,28 @@ function reportDirectly() {
   })
 }
 
-function resetChat() {
-  if (selectionLocked.value || active.value) return
-  drawer.value = null
-  acceptedConversation.value = null
+/** 停止旧运行订阅并使其在途读取失效，再清空只属于原会话的内容。 */
+function clearConversation() {
   stopSubscription()
   selection++
   conversation.value = null
   task.value = null
   current.value = null
-  turns.value = []
   tasks.value = []
   facts.value = []
+  turns.value = []
   messages.value = []
   messageCursor.value = '0'
   messagesMore.value = false
-  confirmed.value = []
   savedMessageId.value = null
+}
+
+function resetChat() {
+  if (selectionLocked.value || active.value) return
+  drawer.value = null
+  acceptedConversation.value = null
+  clearConversation()
+  confirmed.value = []
   firstMessage.value = ''
   question.value = ''
   goal.value = ''
@@ -927,22 +931,12 @@ function remove() {
       conversation.value.rowVersion,
       await auth.token(),
     )
-    stopSubscription()
-    selection++
-    conversation.value = null
-    task.value = null
-    tasks.value = []
-    messages.value = []
-    messageCursor.value = '0'
-    messagesMore.value = false
-    savedMessageId.value = null
-    current.value = null
-    facts.value = []
-    turns.value = []
+    clearConversation()
     clearDraftSelection()
     await loadList()
   })
 }
+
 function moreOptions(kind: 'services' | 'devices' | 'rooms') {
   void run(async () => {
     if (kind === 'services') {
@@ -985,18 +979,7 @@ onMounted(loadWorkspace)
 watch(
   () => auth.user?.ownerId,
   () => {
-    stopSubscription()
-    selection++
-    conversation.value = null
-    task.value = null
-    tasks.value = []
-    messages.value = []
-    messageCursor.value = '0'
-    messagesMore.value = false
-    savedMessageId.value = null
-    current.value = null
-    turns.value = []
-    facts.value = []
+    clearConversation()
     resetDrafts()
     pending.value = null
     pendingCheck.value = false
@@ -1014,19 +997,8 @@ watch(selectedMode, () => {
   notice.value = ''
   drawer.value = null
   acceptedConversation.value = null
-  stopSubscription()
-  selection++
-  conversation.value = null
-  task.value = null
-  current.value = null
-  tasks.value = []
-  facts.value = []
-  turns.value = []
-  messages.value = []
-  messageCursor.value = '0'
-  messagesMore.value = false
+  clearConversation()
   conversations.value = []
-  savedMessageId.value = null
   clearDraftSelection()
   conversationPage.value = 1
   void run(loadList)
@@ -1101,46 +1073,20 @@ function factPageNext() {
       @close="notice = ''"
     />
 
-    <ElDrawer
-      :model-value="drawer === 'history'"
-      title="历史会话"
-      size="min(410px, 94vw)"
+    <ConversationHistoryDrawer
+      :open="drawer === 'history'"
+      :conversations="conversations"
+      :selected-id="conversation?.id"
+      :conversation-page="conversationPage"
+      :conversation-total="conversationTotal"
+      :error="error"
+      :busy="busy"
+      :selection-locked="selectionLocked"
       @close="drawer = null"
-    >
-      <div class="drawer-content">
-        <ElAlert v-if="error" :title="error" type="error" :closable="false" />
-        <p v-if="!conversations.length">
-          {{ busy ? '正在读取会话…' : '这里还没有会话。' }}
-        </p>
-        <button
-          v-for="row in conversations"
-          :key="row.id"
-          class="history-item"
-          :aria-current="row.id === conversation?.id"
-          :disabled="selectionLocked"
-          @click="select(row)"
-        >
-          {{ row.title }}
-        </button>
-        <div
-          v-if="conversationPage > 1 || BigInt(conversationTotal) > 10n"
-          class="toolbar"
-        >
-          <ElButton
-            :disabled="conversationPage === 1 || busy"
-            @click="conversationPagePrevious"
-            >上一页</ElButton
-          >
-          <ElButton
-            :disabled="
-              BigInt(conversationPage * 10) >= BigInt(conversationTotal) || busy
-            "
-            @click="conversationPageNext"
-            >下一页</ElButton
-          >
-        </div>
-      </div>
-    </ElDrawer>
+      @select="select"
+      @previous="conversationPagePrevious"
+      @next="conversationPageNext"
+    />
     <div v-if="!conversation && !firstMessage" class="chat-welcome">
       <ServiceMark class="welcome-mark" />
       <h2>{{ ticket ? '这张工单需要排查什么？' : '上课遇到了什么问题？' }}</h2>
@@ -2065,21 +2011,6 @@ function factPageNext() {
 .drawer-content details[open] > summary,
 .context-picker[open] > summary {
   margin-bottom: 12px;
-}
-.history-item {
-  text-align: start;
-  border: 0;
-  border-radius: 13px;
-  background: var(--desk-rail);
-  color: var(--desk-text);
-  font: inherit;
-  cursor: pointer;
-  padding: 12px 16px;
-}
-.history-item:hover,
-.history-item[aria-current='true'] {
-  background: var(--desk-accent-soft);
-  color: var(--desk-accent-text);
 }
 .reply-status:empty,
 .reply-status:not(:has(> *)) {

@@ -32,7 +32,9 @@ public class KnowledgeReadForm extends BasePageForm {
     @Identifier
     private String deviceId;
 
-    /** 可选教学场所。 */
+    /**
+     * 可选教学场所。
+     */
     @Identifier
     private String roomId;
 

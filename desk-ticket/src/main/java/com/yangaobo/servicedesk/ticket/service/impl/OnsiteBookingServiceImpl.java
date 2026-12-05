@@ -29,6 +29,7 @@ import com.yangaobo.servicedesk.ticket.mapper.OnsiteBookingMapper;
 import com.yangaobo.servicedesk.ticket.mapper.OnsiteSlotMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.model.dto.onsite.OnsiteBookingResult;
+import com.yangaobo.servicedesk.ticket.model.dto.support.DraftValidation;
 import com.yangaobo.servicedesk.ticket.model.entity.OnsiteBookingEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.OnsiteSlotEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEntity;
@@ -129,9 +130,8 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
     @Override
     public OnsiteBookingResult book(IdentityDTO actor, String ticketId, OnsiteBookingForm form) {
         String hash = digest.actionHash("BOOK_ONSITE", ticketId, form);
-        ActionReceiptEntity previous = receipts.replay(actor, form.getClientRequestId(), hash);
-        if (previous == null) previous = receipts.replayDraft(actor, form.getSourceDraftRootId(), hash);
-        if (previous != null) return bookingResult(previous, false);
+        OnsiteBookingResult previous = replayBooking(actor, form, hash);
+        if (previous != null) return previous;
         TicketEntity initial = readable(actor, ticketMapper.selectById(ticketId));
         requester(actor, initial);
         eligible(initial);
@@ -140,78 +140,93 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
                 initial.getCustomerId(), initial.getServiceItemId(), initial.getDeviceId(), initial.getRoomId(), ticketId,
                 form.getRowVersion(), objectMapper.valueToTree(form));
         return transactions.execute(
-                () -> {
-                    TicketEntity ticket = readable(actor, ticketMapper.lock(ticketId));
-                    requester(actor, ticket);
-                    ActionReceiptEntity old = receipts.replay(actor, form.getClientRequestId(), hash);
-                    if (old == null) old = receipts.replayDraft(actor, form.getSourceDraftRootId(), hash);
-                    if (old != null) return bookingResult(old, false);
-                    if (!ticket.getRowVersion().equals(form.getRowVersion())
-                            || !Objects.equals(initial.getAssigneeId(), ticket.getAssigneeId()))
-                        throw new BusinessException(CommonErrorCode.CONFLICT);
-                    eligible(ticket);
-                    OnsiteBookingEntity active =
-                            baseMapper.selectOne(
-                                    new LambdaQueryWrapper<OnsiteBookingEntity>()
-                                            .eq(OnsiteBookingEntity::getTicketId, ticketId)
-                                            .eq(
-                                                    OnsiteBookingEntity::getStatus,
-                                                    OnsiteBookingStatusEnum.CONFIRMED.getValue()));
-                    if (active != null) {
-                        baseMapper.lock(active.getId());
-                        throw new BusinessException(BookingErrorCode.BOOKING_NOT_ALLOWED);
-                    }
-                    OnsiteSlotEntity slot = slotMapper.lock(form.getSlotId());
-                    if (slot == null || !ticket.getCustomerId().equals(slot.getSchoolId())) throw new BusinessException(CommonErrorCode.NOT_FOUND);
-                    if (!slot.getServiceAreaCode().equals(ticket.getServiceAreaCode()))
-                        throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
-                    LocalDateTime now = ticketMapper.decisionTime();
-                    draftClient.requireValid(validation, now);
-                    boolean closed =
-                            !OnsiteSlotStatusEnum.PUBLISHED.getValue().equals(slot.getStatus())
-                                    || now.isBefore(slot.getBookingOpensAt())
-                                    || !now.isBefore(slot.getBookingClosesAt());
-                    boolean full = slot.getReservedCount() >= slot.getCapacity();
-                    OnsiteBookingEntity booking = new OnsiteBookingEntity();
-                    booking.setId(IdentifierGenerator.next());
-                    booking.setTicketId(ticketId);
-                    booking.setSlotId(slot.getId());
-                    booking.setSchoolId(ticket.getCustomerId());
-                    booking.setServiceAreaCode(ticket.getServiceAreaCode());
-                    booking.setVisitAddress(ticket.getServiceLocation());
-                    booking.setClientRequestId(form.getClientRequestId());
-                    booking.setRequestHash(hash);
-                    booking.setRowVersion(0L);
-                    TicketEventEntity event = null;
-                    booking.setCreatedAt(now);
-                    booking.setUpdatedAt(now);
-                    if (closed || full) {
-                        booking.setStatus(OnsiteBookingStatusEnum.REJECTED.getValue());
-                        booking.setResultCode(closed ? "SLOT_CLOSED" : "SOLD_OUT");
-                        booking.setEndedAt(now);
-                        baseMapper.insert(booking);
-                    } else {
-                        booking.setStatus(OnsiteBookingStatusEnum.CONFIRMED.getValue());
-                        booking.setConfirmedAt(now);
-                        booking.setAssignedTechnicianId(ticket.getAssigneeId());
-                        slot.setReservedCount(slot.getReservedCount() + 1);
-                        slot.setRowVersion(slot.getRowVersion() + 1);
-                        slot.setUpdatedAt(now);
-                        slotMapper.updateById(slot);
-                        baseMapper.insert(booking);
-                        event = event(actor, ticket, booking, "ONSITE_BOOKED", "已确认上门预约", now);
-                    }
-                    draftClient.requireValid(validation, ticketMapper.decisionTime());
-                    receipts.record(actor, ticket, booking, event, "BOOK_ONSITE", form.getClientRequestId(), hash,
-                            form.getSourceDraftId(), validation == null ? null : validation.getDraftRootId(), now);
-                    return OnsiteBookingResult.of(OnsiteViews.booking(booking), true);
-                },
+                () -> bookInTransaction(actor, initial, form, hash, validation),
                 () -> {
                     readable(actor, ticketMapper.selectById(ticketId));
-                    ActionReceiptEntity old = receipts.replay(actor, form.getClientRequestId(), hash);
-                    if (old == null) old = receipts.replayDraft(actor, form.getSourceDraftRootId(), hash);
-                    return old == null ? null : bookingResult(old, false);
+                    return replayBooking(actor, form, hash);
                 });
+    }
+
+    /**
+     * 在工单与时段锁内确定预约结果，同一事务提交容量、预约与回执。
+     *
+     * @param actor      当前操作者
+     * @param initial    事务前已核验的工单快照
+     * @param form       预约输入及原请求键
+     * @param hash       正式动作内容摘要
+     * @param validation 草稿校验证明，手工申请可为空
+     * @return 新预约或已提交的原结果
+     */
+    private OnsiteBookingResult bookInTransaction(
+            IdentityDTO actor, TicketEntity initial, OnsiteBookingForm form, String hash,
+            DraftValidation validation) {
+        String ticketId = initial.getId();
+        TicketEntity ticket = readable(actor, ticketMapper.lock(ticketId));
+        requester(actor, ticket);
+        // 等锁期间另一个请求可能已确认预约，先返回同一回执。
+        OnsiteBookingResult previous = replayBooking(actor, form, hash);
+        if (previous != null) return previous;
+        if (!ticket.getRowVersion().equals(form.getRowVersion())
+                || !Objects.equals(initial.getAssigneeId(), ticket.getAssigneeId()))
+            throw new BusinessException(CommonErrorCode.CONFLICT);
+        eligible(ticket);
+        OnsiteBookingEntity active =
+                baseMapper.selectOne(
+                        new LambdaQueryWrapper<OnsiteBookingEntity>()
+                                .eq(OnsiteBookingEntity::getTicketId, ticketId)
+                                .eq(
+                                        OnsiteBookingEntity::getStatus,
+                                        OnsiteBookingStatusEnum.CONFIRMED.getValue()));
+        if (active != null) {
+            baseMapper.lock(active.getId());
+            throw new BusinessException(BookingErrorCode.BOOKING_NOT_ALLOWED);
+        }
+        OnsiteSlotEntity slot = slotMapper.lock(form.getSlotId());
+        if (slot == null || !ticket.getCustomerId().equals(slot.getSchoolId()))
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        if (!slot.getServiceAreaCode().equals(ticket.getServiceAreaCode()))
+            throw new BusinessException(CommonErrorCode.INVALID_REQUEST);
+        // 取得时段锁后再取数据库时间，等待期间预约窗口可能已关闭。
+        LocalDateTime now = ticketMapper.decisionTime();
+        draftClient.requireValid(validation, now);
+        boolean closed =
+                !OnsiteSlotStatusEnum.PUBLISHED.getValue().equals(slot.getStatus())
+                        || now.isBefore(slot.getBookingOpensAt())
+                        || !now.isBefore(slot.getBookingClosesAt());
+        boolean full = slot.getReservedCount() >= slot.getCapacity();
+        OnsiteBookingEntity booking = new OnsiteBookingEntity();
+        booking.setId(IdentifierGenerator.next());
+        booking.setTicketId(ticketId);
+        booking.setSlotId(slot.getId());
+        booking.setSchoolId(ticket.getCustomerId());
+        booking.setServiceAreaCode(ticket.getServiceAreaCode());
+        booking.setVisitAddress(ticket.getServiceLocation());
+        booking.setClientRequestId(form.getClientRequestId());
+        booking.setRequestHash(hash);
+        booking.setRowVersion(0L);
+        TicketEventEntity event = null;
+        booking.setCreatedAt(now);
+        booking.setUpdatedAt(now);
+        if (closed || full) {
+            booking.setStatus(OnsiteBookingStatusEnum.REJECTED.getValue());
+            booking.setResultCode(closed ? "SLOT_CLOSED" : "SOLD_OUT");
+            booking.setEndedAt(now);
+            baseMapper.insert(booking);
+        } else {
+            booking.setStatus(OnsiteBookingStatusEnum.CONFIRMED.getValue());
+            booking.setConfirmedAt(now);
+            booking.setAssignedTechnicianId(ticket.getAssigneeId());
+            slot.setReservedCount(slot.getReservedCount() + 1);
+            slot.setRowVersion(slot.getRowVersion() + 1);
+            slot.setUpdatedAt(now);
+            slotMapper.updateById(slot);
+            baseMapper.insert(booking);
+            event = event(actor, ticket, booking, "ONSITE_BOOKED", "已确认上门预约", now);
+        }
+        draftClient.requireValid(validation, ticketMapper.decisionTime());
+        receipts.record(actor, ticket, booking, event, "BOOK_ONSITE", form.getClientRequestId(), hash,
+                form.getSourceDraftId(), validation == null ? null : validation.getDraftRootId(), now);
+        return OnsiteBookingResult.of(OnsiteViews.booking(booking), true);
     }
 
     /**
@@ -332,10 +347,19 @@ public class OnsiteBookingServiceImpl extends ServiceImpl<OnsiteBookingMapper, O
     }
 
     /**
-     * 原申请查询返回同一预约资源；原提交版本与状态由统一回执读取。
+     * 按原请求键查找已提交的预约，未命中时按草稿根核对。
+     *
+     * @param actor 原动作操作者
+     * @param form  含请求键及可选草稿根的输入
+     * @param hash  本次请求的动作摘要
+     * @return 原预约结果，尚未提交时为空
      */
-    private OnsiteBookingResult bookingResult(ActionReceiptEntity receipt, boolean created) {
-        return OnsiteBookingResult.of(OnsiteViews.booking(baseMapper.selectById(receipt.getBookingId())), created);
+    private OnsiteBookingResult replayBooking(IdentityDTO actor, OnsiteBookingForm form, String hash) {
+        ActionReceiptEntity receipt = receipts.replayAction(
+                actor, form.getClientRequestId(), form.getSourceDraftRootId(), hash);
+        if (receipt == null) return null;
+        OnsiteBookingEntity booking = baseMapper.selectById(receipt.getBookingId());
+        return OnsiteBookingResult.of(OnsiteViews.booking(booking), false);
     }
 
     /**

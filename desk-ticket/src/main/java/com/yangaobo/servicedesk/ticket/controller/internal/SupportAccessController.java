@@ -72,6 +72,7 @@ public class SupportAccessController {
         List<CatalogEntryDTO> data = supportAccessService.catalog(form, "MODEL");
         return Result.success(data);
     }
+
     /**
      * 有界场所核验，不跨库读取设备。
      */

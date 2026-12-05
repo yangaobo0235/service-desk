@@ -11,7 +11,6 @@ import io.netty.channel.ConnectTimeoutException;
 
 import java.net.ConnectException;
 import java.net.UnknownHostException;
-import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 
 import org.slf4j.Logger;
@@ -82,10 +81,7 @@ public class GatewayExceptionHandler implements ErrorWebExceptionHandler {
             error = CommonErrorCode.SERVICE_UNAVAILABLE;
             status = 503;
         }
-        String traceId =
-                exchange.getAttributeOrDefault(
-                        GatewayIngressFilter.TRACE_ATTRIBUTE,
-                        UUID.randomUUID().toString().replace("-", ""));
+        String traceId = GatewayIngressFilter.traceId(exchange);
         if (status == 500) {
             LOGGER.error(
                     "网关处理异常 traceId={} exceptionType={}", traceId, exception.getClass().getName());

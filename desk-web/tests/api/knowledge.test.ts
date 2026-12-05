@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   changeDocumentSafety,
+  isUploadInputRejected,
   document,
 } from '../../src/api/knowledge/knowledgeApi'
+import { ApiError, RequestError } from '../../src/api/http'
 import { procedureCheck } from '../../src/api/knowledge/procedures'
 import {
   listReadableDocuments,
@@ -13,6 +15,25 @@ import { listDocumentEvents } from '../../src/api/knowledge/documentAuditApi'
 /** 资料安全状态与原动作重试必须完整通过跨端协议。 @author yangaobo */
 describe('知识修订安全合同', () => {
   afterEach(() => vi.unstubAllGlobals())
+  it('原件校验失败允许修正，锁忙及网络结果未知保留原键', () => {
+    for (const [code, status] of [
+      [1001, 400],
+      [1007, 413],
+      [1008, 415],
+      [4002, 415],
+      [4003, 400],
+    ]) {
+      expect(
+        isUploadInputRejected(new ApiError(code, '拒绝', status, null)),
+      ).toBe(true)
+    }
+    expect(
+      isUploadInputRejected(new ApiError(4001, '正在上传', 409, null)),
+    ).toBe(false)
+    expect(isUploadInputRejected(new RequestError('timeout', '结果未知'))).toBe(
+      false,
+    )
+  })
   it('前置答案要求完整保留，旧定义缺省不虚构条件', () => {
     const check = {
       checkKey: 'recover',

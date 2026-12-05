@@ -7,6 +7,7 @@ import com.yangaobo.servicedesk.ticket.mapper.OnsiteSlotMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.model.entity.OnsiteSlotEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEntity;
+import com.yangaobo.servicedesk.ticket.model.dto.onsite.OnsiteBookingResult;
 import com.yangaobo.servicedesk.ticket.model.form.onsite.OnsiteBookingForm;
 import com.yangaobo.servicedesk.ticket.service.IOnsiteBookingService;
 import com.yangaobo.servicedesk.ticket.model.form.onsite.OnsiteCancelForm;
@@ -21,6 +22,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 独占MySQL上验证预约容量、原键、取消和履约竞争。
@@ -165,6 +168,8 @@ class VerifyOnsite {
                 changed.setSlotId(id());
                 conflict(() -> service.book(owner, winning.getId(), changed));
             }
+            var waitingTicket = ticket(tickets, json, item, customer, handler);
+            verifyClosingWhileLocked(db, service, waitingTicket, future);
             OnsiteSlotEntity past = slot(tickets, slots, user, customer, true);
             TicketEntity c = ticket(tickets, json, item, customer, handler);
             // 仅用隔离夹具模拟已开始窗口的历史确认；不添加生产测试接口。
@@ -194,7 +199,46 @@ class VerifyOnsite {
             intruder.setOwnerId(id());
             conflict(() -> service.history(intruder, c.getId(), new BasePageForm()));
             require(service.history(actor(c, false), c.getId(), new BasePageForm()).getTotal() == 1, "本人读取历史");
-            System.out.println("PASS onsite (identity availability fixture, real MySQL): capacity race, replay, hash conflict, cancel once, finish replay/conflict, visibility, timeline, notifications");
+            System.out.println("PASS onsite (identity availability fixture, real MySQL): capacity race, replay, hash conflict, closing while locked, cancel once, finish replay/conflict, visibility, timeline, notifications");
+        }
+    }
+
+    /** 确认服务已等待本连接的时段锁，再按数据库时钟关闭窗口并放行。 */
+    private static void verifyClosingWhileLocked(JdbcTemplate db, IOnsiteBookingService service,
+                                                TicketEntity ticket, OnsiteSlotEntity slot) throws Exception {
+        var form = request(slot.getId());
+        var owner = actor(ticket, false);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<OnsiteBookingResult> attempt;
+            try (var lock = db.getDataSource().getConnection()) {
+                lock.setAutoCommit(false);
+                try (var query = lock.prepareStatement("SELECT CONNECTION_ID() FROM sd_onsite_slot WHERE id=? FOR UPDATE")) {
+                    query.setString(1, slot.getId());
+                    try (var row = query.executeQuery()) {
+                        require(row.next(), "独占验收时段存在");
+                        long blocker = row.getLong(1);
+                        attempt = executor.submit(() -> service.book(owner, ticket.getId(), form));
+                        long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
+                        while (db.queryForObject("""
+                                SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+                                JOIN performance_schema.threads t ON t.thread_id=w.blocking_thread_id
+                                WHERE t.processlist_id=?
+                                """, Long.class, blocker) == 0) {
+                            require(!attempt.isDone() && System.nanoTime() < limit, "预约进入时段锁等待");
+                            Thread.sleep(25);
+                        }
+                    }
+                }
+                try (var close = lock.prepareStatement("UPDATE sd_onsite_slot SET booking_closes_at=UTC_TIMESTAMP(6) WHERE id=?")) {
+                    close.setString(1, slot.getId());
+                    close.executeUpdate();
+                }
+                lock.commit();
+            }
+            var booking = attempt.get().getBooking();
+            require("REJECTED".equals(booking.getStatus()) && "SLOT_CLOSED".equals(booking.getResultCode()), "锁释放后窗口关闭");
+            require(db.queryForObject("SELECT reserved_count FROM sd_onsite_slot WHERE id=?", Integer.class, slot.getId()) == 0, "关闭窗口未消耗容量");
+            require(booking.getId().equals(service.book(owner, ticket.getId(), form).getBooking().getId()), "关闭窗口的拒绝可按原键重放");
         }
     }
 

@@ -14,6 +14,7 @@ import com.yangaobo.servicedesk.ticket.model.entity.ActionReceiptEntity;
 import com.yangaobo.servicedesk.ticket.service.impl.ActionReceiptServiceImpl;
 import com.yangaobo.servicedesk.ticket.mapper.ProductModelMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketEventMapper;
+import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEntity;
 import com.yangaobo.servicedesk.ticket.model.entity.TicketEventEntity;
@@ -97,7 +98,7 @@ class TicketWaitingTest {
         var mapper = new ObjectMapper().findAndRegisterModules();
         var stateWriter = new TicketStateWriter(tickets);
         deadlines = new TicketDeadlineServiceImpl(tickets, timeline, transactions, mapper, stateWriter);
-        service = new TicketServiceImpl(events, timeline, mock(IServiceItemService.class),
+        service = new TicketServiceImpl(events, timeline, mock(IServiceItemService.class), mock(TeachingSpaceMapper.class),
                 mock(DeviceMapper.class), mock(ProductModelMapper.class), new RequestDigest(mapper),
                 transactions, mapper, mock(IdentityVerificationClient.class), mock(ActionDraftClient.class),
                 new ActionReceiptServiceImpl(receipts, tickets, events, mapper), deadlines, stateWriter);

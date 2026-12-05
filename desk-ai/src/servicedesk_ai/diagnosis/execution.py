@@ -32,6 +32,7 @@ from servicedesk_ai.diagnosis.model_request import (
     needs_model_review,
     procedure_availability,
 )
+from servicedesk_ai.diagnosis.procedure_result import ModelOutputRejected
 from servicedesk_ai.diagnosis.run_context import RunContextBuilder
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.errors.run import RunErrorCode
@@ -55,10 +56,7 @@ from servicedesk_ai.schemas.runs import (
 )
 from servicedesk_ai.services.evidence import Evidence, EvidenceService, actor_ref
 from servicedesk_ai.services.model_calls import ModelCalls, RecordedResponse
-from servicedesk_ai.services.run_completion import (
-    ModelOutputRejected,
-    RunCompletion,
-)
+from servicedesk_ai.services.run_completion import RunCompletion
 from servicedesk_ai.services.run_tools import RunTools
 from servicedesk_ai.services.task_access import TaskAccess
 

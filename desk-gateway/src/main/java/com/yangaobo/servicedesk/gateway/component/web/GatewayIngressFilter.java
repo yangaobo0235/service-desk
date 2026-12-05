@@ -33,8 +33,7 @@ public class GatewayIngressFilter implements WebFilter {
      */
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
-        String traceId = UUID.randomUUID().toString().replace("-", "");
-        exchange.getAttributes().put(TRACE_ATTRIBUTE, traceId);
+        String traceId = traceId(exchange);
         exchange.getResponse()
                 .beforeCommit(
                         () -> {
@@ -46,4 +45,19 @@ public class GatewayIngressFilter implements WebFilter {
                         });
         return chain.filter(exchange);
     }
+
+    /**
+     * 读取本次交换的关联标识，在错误响应先于入口过滤器执行时按需创建。
+     *
+     * @param exchange 当前交换
+     * @return 本次交换内稳定的标识
+     */
+    public static String traceId(ServerWebExchange exchange) {
+        String existing = exchange.getAttribute(TRACE_ATTRIBUTE);
+        if (existing != null) return existing;
+        String generated = UUID.randomUUID().toString().replace("-", "");
+        exchange.getAttributes().put(TRACE_ATTRIBUTE, generated);
+        return generated;
+    }
+
 }

@@ -93,8 +93,12 @@ public class DeviceVO implements Serializable {
             example = "1")
     @JsonSerialize(using = DecimalStringSerializer.class)
     private Long rowVersion;
-    /** 教学场所。 */
+    /**
+     * 教学场所。
+     */
     private String roomId;
-    /** 机位号。 */
+    /**
+     * 机位号。
+     */
     private String stationCode;
 }

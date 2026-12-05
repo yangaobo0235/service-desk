@@ -7,13 +7,13 @@ from typing import Annotated, Literal, Self, TypedDict
 from pydantic import Field, model_validator
 
 from servicedesk_ai.diagnosis.budget import ExecutionBudgetExceeded
+from servicedesk_ai.diagnosis.evidence_context import evidence_message
+from servicedesk_ai.diagnosis.procedure_result import ModelOutputRejected
 from servicedesk_ai.infrastructure.models import ModelMessage, ModelRequest, compact_schema
 from servicedesk_ai.repositories.runs import RunLease
 from servicedesk_ai.schemas.diagnosis import DiagnosisInput
 from servicedesk_ai.schemas.runs import RunResult
 from servicedesk_ai.services.evidence import Evidence
-from servicedesk_ai.services.run_completion import ModelOutputRejected
-from servicedesk_ai.services.run_tools import RunTools
 
 
 class PassageAssessment(DiagnosisInput):
@@ -239,7 +239,7 @@ def review_request(
         "ticket": run.context_manifest.ticket_snapshot.model_dump(mode="json")
         if run.context_manifest.ticket_snapshot
         else None,
-        "evidence": [RunTools.evidence_message(item) for item in selected],
+        "evidence": [evidence_message(item) for item in selected],
         "hostProcedureConstraints": [
             {
                 "sourceNumber": item.number,

@@ -87,9 +87,13 @@ public class DeviceEntity implements Serializable {
      * 非负，更新比较旧值后加一。
      */
     private Long rowVersion;
-    /** 所属教学场所。 */
+    /**
+     * 所属教学场所。
+     */
     private String roomId;
-    /** 机房机位。 */
+    /**
+     * 机房机位。
+     */
     @com.baomidou.mybatisplus.annotation.TableField(updateStrategy = com.baomidou.mybatisplus.annotation.FieldStrategy.ALWAYS)
     private String stationCode;
 }

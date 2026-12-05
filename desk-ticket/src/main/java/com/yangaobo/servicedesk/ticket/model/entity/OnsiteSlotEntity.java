@@ -29,7 +29,9 @@ public class OnsiteSlotEntity implements Serializable {
     @TableId(type = IdType.INPUT)
     private String id;
 
-    /** 预约容量所属学校。 */
+    /**
+     * 预约容量所属学校。
+     */
     private String schoolId;
 
     /**

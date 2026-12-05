@@ -85,9 +85,12 @@ public class DeviceAdminController {
         DeviceVO data = businessService.retire(currentActor.requireIdentity(), form);
         return Result.success(data);
     }
+
     private final ICatalogEventService audit;
 
-    /** 读取所选资源在当前授权范围内的维护历史。 */
+    /**
+     * 读取所选资源在当前授权范围内的维护历史。
+     */
     @PostMapping("/events")
     public Result<PageVO<ServiceEventVO>> events(@Valid @RequestBody ServiceEventsForm form) {
         return Result.success(audit.resourceEvents(currentActor.requireIdentity(), form, false));

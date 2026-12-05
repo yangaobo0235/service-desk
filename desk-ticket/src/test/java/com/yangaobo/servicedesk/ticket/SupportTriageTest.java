@@ -7,6 +7,7 @@ import com.yangaobo.servicedesk.common.exception.BusinessException;
 import com.yangaobo.servicedesk.ticket.error.SupportErrorCode;
 import com.yangaobo.servicedesk.ticket.component.BusinessTransaction;
 import com.yangaobo.servicedesk.ticket.component.IdentityVerificationClient;
+import com.yangaobo.servicedesk.ticket.mapper.TeachingSpaceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.TicketMapper;
 import com.yangaobo.servicedesk.ticket.mapper.DeviceMapper;
 import com.yangaobo.servicedesk.ticket.mapper.ServiceItemMapper;
@@ -57,7 +58,7 @@ class SupportTriageTest {
         var admission = new ServiceAdmission();
         admission.setItem(item);
         when(serviceItems.admit(null)).thenReturn(admission);
-        var service = new SupportAccessServiceImpl(identity, serviceItems, transactions,
+        var service = new SupportAccessServiceImpl(mock(TeachingSpaceMapper.class), identity, serviceItems, transactions,
                 mock(TicketMapper.class), mock(DeviceMapper.class), mock(ServiceItemMapper.class),
                 mock(ProductModelMapper.class));
         var form = new SupportAccessForm();

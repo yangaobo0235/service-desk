@@ -111,7 +111,9 @@ public class CatalogEventServiceImpl extends ServiceImpl<CatalogEventMapper, Cat
         return eventPage(form, "SERVICE");
     }
 
-    /** 在调用方完成授权后按目标类型读取审计页。 */
+    /**
+     * 在调用方完成授权后按目标类型读取审计页。
+     */
     private PageVO<ServiceEventVO> eventPage(ServiceEventsForm form, String resource) {
         long total = baseMapper.countEvents(resource, form.getId());
         var records = baseMapper.listEvents(resource, form.getId(), form.getPageSize(), form.offset())
@@ -119,7 +121,9 @@ public class CatalogEventServiceImpl extends ServiceImpl<CatalogEventMapper, Cat
         return PageVO.of(records, total, form);
     }
 
-    /** {@inheritDoc} */
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PageVO<ServiceEventVO> resourceEvents(IdentityDTO actor, ServiceEventsForm form, boolean room) {
         if (room) {

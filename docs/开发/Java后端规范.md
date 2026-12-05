@@ -28,6 +28,8 @@ desk-api维护Java内部Form/DTO/Feign及跨语言.proto唯一源，按数据所
 
 单例 Bean 使用构造器注入及 final 依赖，不保存当前用户、请求、任务的可变状态。Controller 依赖 Service 接口，依赖字段使用 ticketService、documentService 等明确名称，不统一叫 service。
 
+选择封装位置时先看调用方需要什么。只在当前用例使用的业务判断可写成具名 private 方法。多个入口需要同一授权、校验和写入过程时，共用所属 Service 的完整动作。可独立描述的计算或技术操作沿用已有组件。例如预约用例调用 ticket 的 `RequestDigest.actionHash` 计算动作摘要，由预约 Service 判断是否重放回执及是否占用名额。维护摘要算法时，调用方仍能从业务方法中看清这两个决定。纯函数按输入返回结果，依赖配置或客户端的组件通过构造器取得依赖。
+
 ## 2. Controller 与 HTTP
 
 ### 2.1 入口拆分
@@ -62,6 +64,7 @@ desk-api维护Java内部Form/DTO/Feign及跨语言.proto唯一源，按数据所
  * 提供知识修订的管理查询入口。
  *
  * @author yangaobo
+ * @since 2026-12-05
  */
 @RestController
 @RequestMapping("/api/v1/admin/document")
@@ -78,6 +81,7 @@ public class DocumentAdminController {
      * @param form 修订查询参数
      * @return 修订详情
      */
+    @Operation(summary = "查询知识修订详情")
     @PostMapping("/query")
     public Result<DocumentDetailVO> query(@Valid @RequestBody IdForm form) {
         ActorIdentity actor = currentActor.requireIdentity();
@@ -134,6 +138,8 @@ MyBatis-Plus不支持复合主键通用CRUD。教学场所使用单 id 及 (scho
 
 Service 可接收普通 Form、操作者及明确参数，返回安全 VO、内部结果或无传输依赖的业务事件。取得 Cookie、读取 Session、写响应及 SSE 编码由 Web 边界负责。
 
+让完整动作按实际执行顺序读得通。先处理会终止本次操作的条件，如未授权、版本冲突或已存在的回执，保持原有校验优先级。多个判断可用表达业务含义的局部变量，如预约窗口已关闭、时段已满。查询、状态变更和外部调用分别写成可定位的语句。列表需要补关联数据时，优先收集本页的标识，在授权范围内批量读取，再按业务键回填。遇到一键多条时先确定取最新、保留全部或报冲突，并让排序与合并规则一致。
+
 ### 3.4 事务与并发
 
 教学场所和项目由 ticket 核验，设备可空。影响更新和原功能复测分别入事件；RESTORED 在工单锁内校验轮次、目标、环境及最近结果。采用AI草稿仍调用原建单/记录/解决/补充请求/预约用例，当前身份和回执访问授权后先查sd_action_receipt，新动作再核验草稿根/修订/内容摘要、目标、期限、版本及当前动作权限，不允许模型直接调用通用保存方法。师生确认事实与内部备注按可见性保存，技术人员私有AI会话不进入共享工单正文。
@@ -170,6 +176,7 @@ Service 可接收普通 Form、操作者及明确参数，返回安全 VO、内�
  * 查询正式工单动作回执。
  *
  * @author yangaobo
+ * @since 2026-12-05
  */
 public interface ActionReceiptMapper extends BaseMapper<ActionReceiptEntity> {
 
@@ -267,6 +274,7 @@ BaseEnum不附加@JsonValue/@EnumValue，不自动改变JSON或MyBatis映射；�
  * 提交教学 IT 故障的输入参数。
  *
  * @author yangaobo
+ * @since 2026-12-05
  */
 @Data
 @NoArgsConstructor
@@ -328,11 +336,38 @@ rowVersion、authVersion、total、Token等bigint公开为十进制字符串，L
 
 包名全小写，类型 PascalCase，字段/方法 lowerCamelCase，常量/枚举项 UPPER_SNAKE_CASE。Controller、接口、实现、Mapper 为 XxxController、IXxxService、XxxServiceImpl、XxxMapper，管理入口 XxxAdminController。技术组件用 IdentityVerificationClient、OssDocumentStorage 等能力名，不用泛化 Manager/Helper 或拼音、数字后缀。
 
-所有手写正式Java类型含class/interface/enum/注解都有中文Javadoc，首句概括职责，必要时补边界，空行后只在类型顶部写`@author yangaobo`。不加机械日期、版本和修改历史。生成类型维护.proto中文合同，不补写生成文件注释。
+**类型注释。** 每个手写正式类型（类、接口、枚举、注解）在类型注解上方写中文 Javadoc。首句交代它负责的业务对象和动作，必要时再说明与相邻层的边界。正文后空一行，新建类型写 `@author yangaobo` 和 `@since YYYY-MM-DD`，日期取首次创建日。修改已有类型保留原署名和已有日期；本次需要补署名时使用 yangaobo。历史创建日无可靠依据时留空，不拿修改日补填。生成类型的合同写在 .proto 源文件中。
 
-Controller 方法、Service 业务接口与实现、自定义 Mapper、公共技术接口、手写规则和复杂算法都有合同注释，按实际说明 @param、@return、@throws、单位、空值和失败条件。手写构造器说明不变量。实现及重写使用 @Override；实现可用 `{@inheritDoc}`，额外事务/并发/资源约束补中文，不能因 Override 省略注释。Lombok 访问器不手写样板说明。
+**方法注释。** 每个手写方法都有 Javadoc。首句用业务动词和对象说明调用效果。Service 接口说明操作者范围、成功结果及调用方需要处理的失败；自定义 Mapper 说明查询范围、唯一性或条件写入的影响行数；private 方法说明它校验、计算或维护什么。用 `@param` 逐个解释入参，用 `@return` 解释非 void 返回值（包括有业务含义的 null、空集合或重复请求结果），用 `@throws` 记录影响调用决策的异常及触发条件。构造器说明依赖或建立的不变量。重写方法使用 `@Override`，可用 `{@inheritDoc}` 继承完整合同，另写实现特有的事务、并发或资源约束。Lombok 生成的访问器无需补写。
 
 模型字段逐个写中文说明，必要时标单位、范围、空值和状态，UID不写无意义说明。作者不放方法或字段。面向HTTP的Controller使用中文@Tag/@Operation，Form/VO使用@Schema，不能替代Javadoc或校验；OpenAPI接入及不同运行栈的边界见第10节。
+
+**方法内单行注释。** 当读者从下一段代码能看到“做了什么”，却难以判断“为什么在这里做、数据属于谁、顺序能否调整”时，在该段之前独占一行写 `// 中文说明`，与代码同缩进。一条注释说明一个业务意图。简单的赋值、getter 和返回语句通常由命名表达。下面用服务台场景说明取舍。
+
+| 值得说明的地方 | 紧邻对应代码的写法 |
+| --- | --- |
+| 批量读取的范围与目的 | `// 只取本页工单涉及的场所，一次查询补齐场所名称。` |
+| 多个 Map 并列准备，键、值或基数容易混淆 | `// <场所 ID，该场所本页的待处理工单列表>，一个场所可有多条工单。` |
+| 分组键或多条记录的取舍 | `// 按工单 ID 保留本轮最新的原故障复测结果，历史轮次不参与恢复判断。` |
+| 同一请求再次进入写流程 | `// 加锁后再查回执，等待期间另一请求可能已经确认了这次预约。` |
+| 校验顺序影响业务结论 | `// 取得时段锁后再读数据库时间，排队期间预约窗口可能已经关闭。` |
+| 多表写入的原子性 | `// 名额、预约和动作回执一并提交，回执写入失败时一起回滚。` |
+
+用注释指出代码实际兑现的保证。审查最后一个例子时，要能沿调用看到同一事务内的写入和异常传播；仅有这行文字不能证明会回滚。
+
+在「批量准备 → 逐项校验 → 写入」的方法里，第一条注释说明本批对象从哪里来；遇到多张查找表，把 `// <业务键，业务值>` 写在对应 Map 上方，点明是单个对象还是列表、属于当前页还是全部记录。循环前说明处理单位和事务范围；循环内在校验、状态写入分界处说明业务后果。简单的 get、put 和循环变量靠命名表达即可。
+
+例如 ticket 扫描工单期限时，候选查询和循环适合分别写下面两行注释。第一句解释查询结果的时效，第二句解释锁和事务的范围。[工单期限扫描实现](../../desk-ticket/src/main/java/com/yangaobo/servicedesk/ticket/service/impl/TicketDeadlineServiceImpl.java)
+
+```java
+// 按扫描时刻取本批到期候选，进入事务后工单状态可能已经改变。
+List<TicketEntity> candidates = ticketMapper.scanDue(time, limit);
+int count = 0;
+// 每张工单独立提交；锁定后重新取时，确认仍到期才更新状态或写入提醒。
+for (TicketEntity candidate : candidates) {
+    // 此处省略单笔事务实现。
+}
+```
 
 Java21、4空格，续行8空格。排版以 IDEA 原生格式器及 `.github/format/intellij-java.xml` 为准，使用 `python .github/scripts/format_java.py --idea-home "<IDEA安装目录>"`，加 `--check` 只检查；也可设置 `DESK_IDEA_HOME`。IDEA 在 Settings → Editor → Code Style 导入该 XML 为项目方案，启用 EditorConfig 后使用 Ctrl+Alt+L；本机方案位于被忽略的 `.idea/codeStyles/`，跨机器以受版本管理的 XML 为准。不叠加其他 Java 格式器。包/导入/类型分组，无通配符和无效导入；整理导入由 Optimize Imports 单独负责。成员按常量、依赖/字段、构造、公开方法、私有协作排列。类型、方法和字段注解独立成行；参数保持 `@Valid @RequestBody XxxForm form` 一组，长参数按参数换行。Stream 用于清楚转换，状态与异常使用直观控制流。
 

@@ -9,6 +9,7 @@ import httpx
 
 from servicedesk_ai.bootstrap.components import ModelSettings
 from servicedesk_ai.infrastructure.models import EmbeddingResponse
+from servicedesk_ai.retrieval.ranking import reciprocal_rank_fusion
 from servicedesk_ai.schemas.indexing import ParsedChunk
 
 
@@ -293,11 +294,7 @@ class IndexReplicas:
         )
         response.raise_for_status()
         semantic = [UUID(point["id"]).hex for point in response.json()["result"]["points"]]
-        scores: dict[str, float] = {}
-        for results in (keyword, semantic):
-            for rank, chunk_id in enumerate(results, 1):
-                scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (rrf_k + rank)
-        return sorted(scores, key=lambda cid: (-scores[cid], cid))[:limit]
+        return reciprocal_rank_fusion((keyword, semantic), rrf_k, limit)
 
     async def verify(self, job_id: str, document_id: str, chunks: list[ParsedChunk]) -> bool:
         """发布前只读复核当前副本，不用历史成功标志掩盖副本丢失。"""

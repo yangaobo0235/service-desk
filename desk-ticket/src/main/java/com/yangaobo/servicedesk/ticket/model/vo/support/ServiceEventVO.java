@@ -57,8 +57,12 @@ public class ServiceEventVO implements Serializable {
      */
     @Schema(description = "业务变更提交时间。")
     private Instant createdAt;
-    /** 教学场所。 */
+    /**
+     * 教学场所。
+     */
     private String roomId;
-    /** 教学资产。 */
+    /**
+     * 教学资产。
+     */
     private String deviceId;
 }

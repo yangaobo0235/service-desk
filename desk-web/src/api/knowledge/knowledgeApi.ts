@@ -1,4 +1,5 @@
-import { request, query } from '../http'
+import { RESULT_CODES } from '../resultCodes'
+import { hasResultCode, query, request } from '../http'
 import {
   array,
   bool,
@@ -282,3 +283,15 @@ export const originalLink = (
   sourceUsageId: string,
 ) =>
   `/api/v1/knowledge/documents/${identifier(documentId)}/file${query({ runId: identifier(runId), sourceUsageId: identifier(sourceUsageId) })}`
+
+/** 明确拒绝原件或元数据时可编辑后新提交；锁忙和结果未知继续保留上传键。 @author yangaobo */
+export function isUploadInputRejected(failure: unknown) {
+  return hasResultCode(
+    failure,
+    RESULT_CODES.INVALID_REQUEST,
+    RESULT_CODES.INVALID_PDF_TYPE,
+    RESULT_CODES.EMPTY_PDF,
+    RESULT_CODES.PAYLOAD_TOO_LARGE,
+    RESULT_CODES.UNSUPPORTED_MEDIA_TYPE,
+  )
+}

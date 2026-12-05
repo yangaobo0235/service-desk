@@ -21,6 +21,7 @@
 | --- | --- |
 | 用途、技术栈与开发入口 | [项目说明](README.md) |
 | 调查、开发、重构、审查与交付 | [开发规范](docs/开发/开发规范.md) |
+| 后端分层、公共封装选用与业务调用示例 | [后端结构与编码习惯](docs/开发/开发规范.md#8-后端结构与编码习惯) |
 | Controller、Service、Mapper、Model、SQL 与 Javadoc | [Java后端规范](docs/开发/Java后端规范.md) |
 | Python 用例、类型、资源、事务与 AI | [Python后端规范](docs/开发/Python后端规范.md) |
 | Vue、请求、状态与交互 | [前端规范](docs/开发/前端规范.md) |
@@ -39,7 +40,7 @@
 - 后端负责权限、校验、状态、检索、模型决策和持久化，前端负责展示与交互。真实 Java 持久化实体补齐 Controller、Service、ServiceImpl、Mapper、Entity 和同名 Mapper XML；暂时没有独立行为的层保留有效空类型或空 mapper，不因此生成 CRUD 接口或备用流程。
 - Java 有自然主实体的业务使用 MyBatis-Plus 三件套，无主实体聚合使用普通 Service 接口与实现，不虚构 Entity。数据模型使用普通 class；公共表单按相同字段及语义复用，业务枚举实现 BaseEnum，BusinessException只表达安全业务错误。分页、管理 POST、Result、自定义 XML SQL 及各层文件对应规则按 Java 后端规范与接口约定执行。
 - 普通JSON成功code=0、系统异常code=1，其他编号及HTTP/RPC转换以接口约定为主登记。Java、Python、Gateway及前端同步合同，不能按号段推断HTTP状态，也不能把持久任务状态和诊断码批量改成响应码。
-- Java 类型、手写方法、实现和模型字段维护中文 Javadoc；作者统一为 yangaobo，`@author yangaobo` 只放类型顶部。Python 模块、类型和业务用例使用中文 docstring；前端按其规范维护中文 JSDoc。
+- Java 手写类型、方法、实现和模型字段维护中文 Javadoc。新类型在顶部写 `@author yangaobo` 和首次创建日期 `@since`，修改已有文件保留原作者。方法内关键步骤的注释见 Java 后端规范第 7 节。Python 模块、类型和业务用例使用中文 docstring；前端按其规范维护中文 JSDoc。
 - 替换时同步消费者、模型、配置、依赖及必要测试，清理失效内容；删除前检查扫描、代理、Mapper、反射、SPI、序列化、路由及动态导入。
 - 保留用户已有工作，不擅自提交、推送、部署、删除数据或升级无关依赖。按影响验证，说明未验证部分。
 

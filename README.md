@@ -1,69 +1,89 @@
 # 校园教学 IT 服务台
 
-面向高校多媒体教室和公共机房的故障报修系统。师生可以描述上课时遇到的问题，由排障 Agent 查阅校园知识库、给出带出处的建议；需要现场检修时，师生确认故障记录后提交工单，技术员接单、预约上门并复测原故障。
+**面向高校多媒体教室和公共机房的智能报修系统。** 上课时遇到投影、终端、课程软件或网络故障，师生可以直接报修，也可以先向教学助手提问。助手结合教室信息和校园知识库给出排查建议；需要检修时，师生选中自己确认过的现象，交给技术员继续处理。
 
-## 一张工单如何流转
+[看一次故障处理](#一次课堂故障如何处理) · [了解系统架构](#系统架构) · [查看评测方法](#测试与文档) · [本地运行](#本地开发)
 
-以“讲台电脑能投影，外接笔记本没有画面”为例：
+## 一次课堂故障如何处理
 
-1. **老师描述现象。** 在教学助手中选择教室和“教学影音”，说明两种输入源的表现。助手检索适用于该教室和服务项目的资料，老师可以展开引用核对原文，也可以直接报修。
-2. **课堂先恢复授课。** 老师改用讲台电脑继续上课，把“外接仍无画面”作为本人观察交接给值班员。工单分别记录临时措施和待修的原故障。
-3. **技术员在原条件下复测。** 处理人可通过工单追问或安排上门。使用原笔记本、原接口复测通过后，才能提交“原功能已恢复”。老师确认后结单；若故障再次出现，可退回处理，开始新一轮复测。
+> “讲台电脑能投影，换成我的笔记本就没有画面。现在先用讲台电脑上课，能不能课后再来检查？”
 
-同一套流程也适用于机房终端与外设、课程软件、校园网络与教学资源访问。
+| 阶段 | 师生与运维看到什么 |
+| --- | --- |
+| 自助排障 | 老师选定教室，说明两种输入源的表现。助手查阅适用于该场所和服务项目的资料，必要时追问。老师确认哪些观察可以写入工单，原始私聊仍由本人查看。 |
+| 恢复授课 | 值班员接单，记录“已改用讲台电脑授课”。此时课堂可以继续，工单里的“外接输入无画面”仍待检修。技术员可以在单内追问，也可以开放上门时段供老师预约。 |
+| 复测与结单 | 技术员用原笔记本、原接口再次投影，登记实际画面。只有本轮原功能复测通过，才能提交“原功能已恢复”。老师确认后结单，也可以退回工单进入下一轮处理。 |
 
 ## 排障助手如何使用知识
 
-- **检索与引用。** 知识管理员上传 PDF 或 Markdown，设置适用的服务项目、场所或版本。系统结合 Elasticsearch 关键词检索与 Qdrant 向量检索，通过 RRF 合并候选。助手读取章节正文后引用相应段落，资料撤权后，关联的历史回答会隐藏受限内容。
-- **多轮排障与人工确认。** 助手记录用户观察、已执行的检查及仍待验证的假设。需要现场反馈时，本轮执行结束，用户答复后再继续。建单、补充请求、处理记录、解决建议和预约都通过草稿交给人确认，正式结果以工单服务的回执为准。
-- **运行记录与评测。** 每轮保留实际模型调用、工具结果与知识来源。运维端可回放离线评测，在同一故障案例下对照直接填表、阅读操作卡和使用 Agent 三种处理方式，查看各自收集了哪些信息、是否完成交接。评测采用合成案例，结果和限制见[领域评测](docs/验收/领域评测.md)。
+**从候选资料读到原文。** 管理员上传 PDF 或 Markdown，设置适用的项目、场所或版本。Elasticsearch 按关键词检索，Qdrant 按语义检索，再用 RRF 合并两路排名。候选标题用于定位资料，助手读取章节正文后才能据此给出带引用的建议。某一修订被撤销访问后，历史对话中依赖它的内容也会隐藏。[检索排序](desk-ai/src/servicedesk_ai/retrieval/ranking.py) · [证据读取与权限核验](desk-ai/src/servicedesk_ai/services/evidence.py)
 
-## 服务架构
+**等现场反馈，再决定下一步。** 用户的观察、工具查到的事实和模型提出的假设分别记录。需要现场检查时，worker 结束本轮执行；用户保存答复、点击继续后，助手再结合新信息排查。技术员也有自己的工单助手，可以根据正式处理记录拟写补充请求或解决建议。[对话与检查交互](desk-web/src/views/diagnosis/DiagnosisPanel.vue)
 
-Java 微服务负责身份、工单和知识发布，Python 服务负责文档解析、检索和排障执行。两端通过 gRPC / Protobuf 通信。知识索引通过 RocketMQ 异步提交，接收进程持久化任务后确认消息，由 worker 完成索引。各业务服务独立管理自己的 MySQL 数据库。
+**由人确认正式动作。** 师生可以修改建单或预约草稿，技术员可以修改处理记录、补充请求和解决建议。用户确认后，工单服务重新核对权限、版本和业务条件，执行动作并保存回执。预约还要在同一事务中检查时段、扣减名额，取消时回补。[预约处理实现](desk-ticket/src/main/java/com/yangaobo/servicedesk/ticket/service/impl/OnsiteBookingServiceImpl.java)
 
-| 模块 | 技术 | 职责 |
-| --- | --- | --- |
-| [desk-web](desk-web/) | Vue 3、TypeScript | 师生对话与报修、值班队列、资料管理和评测回放 |
-| [desk-gateway](desk-gateway/) | Spring Cloud Gateway、Sentinel | 统一访问入口、服务路由与流量保护 |
-| [desk-user](desk-user/) | Spring Boot、MyBatis-Plus | 账号、角色、学校服务范围与身份变更审计 |
-| [desk-ticket](desk-ticket/) | Spring Boot、MyBatis-Plus | 教学场所与设备、工单状态、复测、预约与通知 |
-| [desk-knowledge](desk-knowledge/) | Spring Boot、RocketMQ、OSS | 知识原件与修订、发布与撤权、索引任务提交 |
-| [desk-ai](desk-ai/) | Python、FastAPI、Elasticsearch、Qdrant | 解析与检索、私有排障会话、模型与工具调用、草稿生成 |
-| [desk-api](desk-api/) / [desk-common](desk-common/) | Protobuf、OpenFeign / Java | 服务间接口与消息定义，以及 Java 应用共用的响应和校验类型 |
+## 系统架构
 
-## 本地开发
-
-完整运行需要 MySQL、Nacos、Redis、RocketMQ、Elasticsearch、Qdrant、对象存储与模型服务。先准备依赖和各服务的本机配置，再启动应用。具体版本、配置模板和初始化步骤见[版本约定](docs/开发/版本约定.md)、[部署说明](docs/部署/部署说明.md)和[数据库初始化与迁移](docs/sql/README.md)。
-
-**Java 服务**使用 JDK 21。在仓库根目录执行 `mvn -B -ntp clean verify`，从 IDE 分别启动 user、ticket、knowledge 和 gateway，工作目录选仓库根目录。
-
-**AI 服务**使用 Python 3.12。在 `desk-ai` 目录首次安装依赖并生成跨语言接口；修改 `.proto` 后重新生成。
-
-```shell
-uv sync --locked --no-install-project
-uv run --locked --no-sync python ../.github/scripts/generate_contracts.py
-uv sync --locked
+```mermaid
+flowchart TD
+    Web["师生端与运维端 · Vue 3"] --> Gateway["统一网关"]
+    Gateway --> Java["Java 业务服务<br/>身份、工单、知识"]
+    Gateway --> API["Python API<br/>会话、任务与运行进度"]
+    Java -->|知识索引指令| MQ["RocketMQ"]
+    MQ --> Receiver["receiver · 持久化索引任务"]
+    API --> DB[("AI 服务的 MySQL 库")]
+    Receiver --> DB
+    DB -->|领取任务| Worker["worker · 排障与索引"]
+    Worker --> Search["Elasticsearch + Qdrant"]
+    Worker --> Model["对话模型与向量模型"]
 ```
 
-将 [AI 配置模板](desk-ai/.env.example)复制为同目录的 `.env` 并填写本机配置。在三个终端分别运行以下命令。API 接收提问，worker 生成回答并执行索引，receiver 接收知识服务投递的索引指令。
+Java 与 Python 通过 gRPC / Protobuf 核验身份、读取业务上下文和校验动作草稿。各业务服务独立维护自己的 MySQL 数据库。图中展开了 AI 服务的任务存储，便于看清**谁接收请求、谁实际执行**。
 
-```shell
-uv run --locked python -m servicedesk_ai
-uv run --locked python -m servicedesk_ai.worker
-uv run --locked python -m servicedesk_ai.receiver
-```
-
-**前端**使用 Node.js 24。在 `desk-web` 目录执行 `npm ci` 和 `npm run dev`，打开 [本地工作台](http://127.0.0.1:26199)。前端将 `/api` 请求转发到本机网关的 26101 端口。
+| 源码入口 | 主要职责 |
+| --- | --- |
+| [desk-web](desk-web/) · [desk-gateway](desk-gateway/) | Vue 3 / TypeScript 工作台；Spring Cloud Gateway 路由与流量保护 |
+| [desk-user](desk-user/) | 账号、角色、学校服务范围与身份变更审计 |
+| [desk-ticket](desk-ticket/) | 教学场所与设备、工单与通知、课堂影响、复测和上门预约 |
+| [desk-knowledge](desk-knowledge/) | 知识原件、适用规则、索引指令，以及修订的发布、替换和撤权 |
+| [desk-ai](desk-ai/) | FastAPI、索引接收进程和后台 worker；文档解析、混合检索、模型与工具调用 |
+| [desk-api](desk-api/) · [desk-common](desk-common/) | 服务间接口和 Protobuf 定义；Java 服务共用的响应、校验与错误类型 |
 
 ## 测试与文档
 
-| 想了解的内容 | 入口 |
-| --- | --- |
-| 工单状态如何变化，谁能看见原始助手对话 | [系统设计](docs/设计/系统设计.md) |
-| 跨服务调用、幂等与运行进度订阅 | [接口约定](docs/设计/接口约定.md) |
-| 模块依赖、数据归属与表结构 | [项目结构](docs/设计/项目结构.md) · [数据库设计](docs/设计/数据库设计.md) |
-| 校园故障样例、验收方法与评测结果 | [验收说明](docs/验收/验收说明.md) · [领域评测](docs/验收/领域评测.md) |
-| 本地检查与持续集成 | [开发规范](docs/开发/开发规范.md) · [GitHub Actions 工作流](.github/workflows/verify.yml) |
+**同一个故障，三种处理方式。** 对同一条合成首报分别走直接填表、阅读固定操作卡、Agent 对话排障三条路径。运维端按案例回放这些记录，查看各自补问了什么、交给技术员的材料是否足够，以及用了多少次模型和工具调用。评测区分“课堂暂时能继续”和“原功能已恢复”，并保留失败和未执行的样本。实际设备修复率仍需现场验证。[领域评测](docs/验收/领域评测.md) · [校园验收样例](docs/验收/验收说明.md#校园验收样例)
 
-按模块运行回归测试：Java 在仓库根目录执行 `mvn verify`，Python 在 `desk-ai` 执行 `uv run --locked pytest`，前端在 `desk-web` 执行 `npm run test`。组件联调需要单独准备测试资源，环境条件见[部署说明](docs/部署/部署说明.md)。
+| 阅读目的 | 入口 |
+| --- | --- |
+| 了解权限、工单状态与服务边界 | [系统设计](docs/设计/系统设计.md) · [项目结构](docs/设计/项目结构.md) |
+| 查看表结构、跨服务协议与幂等约定 | [数据库设计](docs/设计/数据库设计.md) · [接口约定](docs/设计/接口约定.md) |
+| 运行回归测试或参与开发 | [GitHub Actions 工作流](.github/workflows/verify.yml) · [开发规范](docs/开发/开发规范.md) · [完整文档](docs/README.md) |
+
+## 本地开发
+
+校园服务台的代码位于 `master` 分支。工具链使用 JDK 21、Maven 3.9、Python 3.12、uv 和 Node.js 24，具体最低版本以[版本约定](docs/开发/版本约定.md)为准。
+
+```shell
+git clone --branch master https://github.com/yangaobo0235/service-desk.git
+cd service-desk
+```
+
+1. **准备组件和本机配置。** 按部署说明连接 MySQL、Nacos、Redis、RocketMQ、Elasticsearch、Qdrant、对象存储及模型服务。各 Java 应用从自己的 `application-local.example.yml` 复制本机配置；AI 从 `desk-ai/.env.example` 复制为同目录的 `.env`。[部署说明](docs/部署/部署说明.md) · [数据库初始化](docs/sql/README.md) · [AI 配置模板](desk-ai/.env.example)
+2. **启动 Java 服务。** 在仓库根目录执行 `mvn -B -ntp clean verify`，从 IDE 分别启动 user、ticket、knowledge 和 gateway，工作目录选仓库根目录。
+3. **准备 AI 服务。** 在 `desk-ai` 目录依次执行下列命令，安装依赖并生成跨语言接口。随后在该目录的三个终端分别启动 API、worker 和 receiver。
+
+   ```shell
+   uv sync --locked --no-install-project
+   uv run --locked --no-sync python ../.github/scripts/generate_contracts.py
+   uv sync --locked
+   ```
+
+   | 进程 | 启动命令 |
+   | --- | --- |
+   | API，接收提问、提供进度 | `uv run --locked python -m servicedesk_ai` |
+   | worker，生成回答、执行索引 | `uv run --locked python -m servicedesk_ai.worker` |
+   | receiver，接收索引消息 | `uv run --locked python -m servicedesk_ai.receiver` |
+
+4. **打开工作台。** 在 `desk-web` 目录执行 `npm ci` 和 `npm run dev`。前端将 `/api` 请求转发到本机网关的 26101 端口。[本地工作台](http://127.0.0.1:26199)
+
+安装依赖并生成接口后，可按模块运行回归测试：Java 在根目录执行 `mvn verify`，Python 在 `desk-ai` 执行 `uv run --locked pytest`，前端在 `desk-web` 执行 `npm run test`。

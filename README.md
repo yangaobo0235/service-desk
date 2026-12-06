@@ -30,23 +30,53 @@
 
 ## 系统架构
 
+### 请求入口与服务边界
+
+师生端和运维端共用 Vue 工作台。浏览器通过网关提交工单、查询知识或发起对话，并通过 SSE 接收排障进度。身份、工单、知识和 AI 服务各自管理一套 MySQL 库。
+
 ```mermaid
-flowchart TD
-    Web["师生端与运维端 · Vue 3"] --> Gateway["统一网关"]
-    Gateway --> Java["Java 业务服务<br/>身份、工单、知识"]
-    Gateway --> API["Python API<br/>会话、任务与运行进度"]
-    Java -->|知识索引指令| MQ["RocketMQ"]
-    MQ --> Receiver["receiver · 持久化索引任务"]
-    API --> DB[("AI 服务的 MySQL 库")]
-    Receiver --> DB
-    DB -->|领取任务| Worker["worker · 排障与索引"]
-    Worker --> Search["Elasticsearch + Qdrant"]
-    Worker --> Model["对话模型与向量模型"]
+flowchart LR
+    Web["师生端 · 运维端<br/>Vue 3"] --> Gateway["统一网关<br/>Spring Cloud Gateway"]
+    Gateway --> User["身份服务 · Java"]
+    Gateway --> Ticket["工单服务 · Java"]
+    Gateway --> Knowledge["知识服务 · Java"]
+    Gateway --> AI["排障 API · Python"]
+    User --> UDB[("身份库<br/>账号与学校范围")]
+    Ticket --> TDB[("工单库<br/>工单、复测与预约")]
+    Knowledge --> KDB[("知识库<br/>修订、权限与发布")]
+    AI --> ADB[("AI 库<br/>会话、运行与证据")]
 ```
 
-Java 与 Python 通过 gRPC / Protobuf 核验身份、读取业务上下文和校验动作草稿。各业务服务独立维护自己的 MySQL 数据库。图中展开了 AI 服务的任务存储，便于看清**谁接收请求、谁实际执行**。
+Java 服务之间通过 OpenFeign / HTTP 调用，Java 与 Python 之间通过 gRPC / Protobuf 通信。排障助手读取资料前，向知识服务核验当前用户的访问权。师生确认建单时，工单服务向 AI 服务校验草稿，再把工单和动作回执写入工单库。[跨语言接口定义](desk-api/src/main/proto/)
 
-| 源码入口 | 主要职责 |
+### 知识索引与在线排障
+
+```mermaid
+flowchart LR
+    MQ["知识服务<br/>RocketMQ 事务消息"] --> Receiver["receiver<br/>受理索引指令"]
+    Receiver --> DB[("AI 库<br/>索引任务与诊断运行")]
+    API["FastAPI<br/>受理排障请求"] --> DB
+    DB --> Worker["worker<br/>领取并执行任务"]
+    Worker --> Search["混合检索<br/>Elasticsearch · Qdrant"]
+    Worker --> Models["模型服务<br/>对话 · 向量化"]
+```
+
+- **一份指南如何进入知识库。** 知识服务保存原件和修订，通过 RocketMQ 提交或取消索引。receiver 将指令处理结果持久化后才确认消息。建立索引时，worker 经知识服务读取指定版本的原件，调用 MinerU 解析 PDF，或在本地解析 Markdown。关键词索引和向量索引就绪、管理员核验发布后，师生即可检索适用于当前教室的指南。[索引接收实现](desk-ai/src/servicedesk_ai/receiver.py)
+- **一次排障如何推进。** FastAPI 保存本轮运行，worker 领取后按用户权限和故障环境检索资料、读取正文，再调用模型生成带引用的回答。若需要老师现场检查接口，worker 保存检查项并结束本轮执行。老师提交观察结果并点击继续后，助手结合新证据决定下一步。[后台执行入口](desk-ai/src/servicedesk_ai/worker.py)
+- **如何检验助手是否有帮助。** 离线评测用同一条故障首报比较直接填表、固定操作卡和 Agent 对话，运维端按案例回放。比较项包括交接材料是否充分、是否识别仍待复测的故障，以及模型和工具调用次数。[评测方法与样例](#测试与文档)
+
+### 存储与运行保障
+
+| 关注点 | 组件及职责 |
+| --- | --- |
+| 原件与附件 | 知识服务和工单服务各自授权读取私有 OSS 中的原件和附件，各自的 MySQL 库保存对象标识、内容摘要和业务状态。 |
+| 注册与流量保护 | Nacos 管理 Java 服务注册与配置，Sentinel 保护网关和 Java 服务调用。Redis 限制登录尝试和用户每日生成次数，Redisson 在知识上传时对同一用户的同一请求加锁。 |
+| 到期处理 | XXL-JOB 触发工单期限检查，以及知识修订在索引准备阶段的超时检查。 |
+| 日志与追踪 | ELK 汇集脱敏运行日志，Zipkin 串联跨服务及异步调用。要核对一次建单是否成功，可查工单库的动作回执，要复盘一次回答，可查 AI 库的运行和调用记录。 |
+
+### 源码入口
+
+| 模块 | 主要职责 |
 | --- | --- |
 | [desk-web](desk-web/) · [desk-gateway](desk-gateway/) | Vue 3 / TypeScript 工作台；Spring Cloud Gateway 路由与流量保护 |
 | [desk-user](desk-user/) | 账号、角色、学校服务范围与身份变更审计 |

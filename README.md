@@ -1,5 +1,11 @@
 # 校园教学 IT 服务台
 
+![Java 21](https://img.shields.io/badge/Java-21-C65D17)
+![Spring Boot 3.5.16](https://img.shields.io/badge/Spring%20Boot-3.5.16-4F832E)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)
+![FastAPI 0.142.2](https://img.shields.io/badge/FastAPI-0.142.2-007F73)
+![Vue 3.5](https://img.shields.io/badge/Vue-3.5-347D63)
+
 **面向高校多媒体教室和公共机房的智能报修系统。** 上课时遇到投影、终端、课程软件或网络故障，师生可以直接报修，也可以先向教学助手提问。助手结合教室信息和校园知识库给出排查建议；需要检修时，师生选中自己确认过的现象，交给技术员继续处理。
 
 [看一次故障处理](#一次课堂故障如何处理) · [了解系统架构](#系统架构) · [查看评测方法](#测试与文档) · [本地运行](#本地开发)

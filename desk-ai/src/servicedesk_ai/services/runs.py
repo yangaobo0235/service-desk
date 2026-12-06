@@ -45,17 +45,37 @@ class RunService:
         self.engine, self.access, self.quota, self.settings = engine, access, quota, settings
 
     async def authorized(self, actor: VerifiedIdentity, identifier: str) -> store.RunLease:
-        """原回执也须当前私有范围授权；技术历史继续重核工单访问。"""
+        """原回执也须核对当前私有范围及工单访问。"""
+        value, _ = await self.authorized_context(actor, identifier)
+        return value
+
+    async def authorized_context(
+        self, actor: VerifiedIdentity, identifier: str
+    ) -> tuple[store.RunLease, int | None]:
+        """同一次读取共用任务授权及环境版本；已过期运行沿原回执收敛。"""
         async with self.engine.connect() as db:
             value = await store.run(db, identifier)
-        conversation = await self.access.conversation(actor, value.conversation_id)
+        version = None
         if value.task_id is not None:
             async with self.engine.connect() as db:
                 task = await tasks.task(db, value.task_id)
-            await self.access.authorize(actor, task)
-        elif conversation.mode != "CONSULT":
-            raise BusinessError(CommonErrorCode.CONFLICT)
-        return value
+            if task.conversation_id != value.conversation_id:
+                raise BusinessError(CommonErrorCode.CONFLICT)
+            _, external = await self.access.authorize(actor, task)
+            version = (
+                external.diagnosis_context_version
+                if value.context_manifest.ticket_id
+                else task.diagnosis_context_version
+            )
+        else:
+            conversation = await self.access.conversation(actor, value.conversation_id)
+            if conversation.mode != "CONSULT":
+                raise BusinessError(CommonErrorCode.CONFLICT)
+        if value.status in {"QUEUED", "RUNNING"}:
+            async with self.engine.begin() as db:
+                if await store.expire(db, identifier):
+                    value = await store.run(db, identifier)
+        return value, version
 
     async def replay(self, actor: VerifiedIdentity, key: str, digest: str) -> store.RunLease | None:
         """原键回执先于新执行资格、版本和额度检查。"""

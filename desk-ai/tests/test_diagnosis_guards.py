@@ -16,11 +16,12 @@ from servicedesk_ai.diagnosis.execution import RunWorker
 from servicedesk_ai.errors.common import BusinessError, CommonErrorCode
 from servicedesk_ai.errors.evidence import EvidenceErrorCode
 from servicedesk_ai.infrastructure.identity import IdentityFailure
-from servicedesk_ai.repositories import tasks
+from servicedesk_ai.repositories import runs, tasks
 from servicedesk_ai.schemas.runs import RunContext, RunPipeline, RunResult
 from servicedesk_ai.schemas.tasks import TaskEnvironment
 from servicedesk_ai.services.evidence import Evidence, EvidenceService
 from servicedesk_ai.services.indexing import IndexWorker
+from servicedesk_ai.services.runs import RunService
 from servicedesk_ai.services.task_access import TaskAccess
 
 
@@ -67,6 +68,34 @@ def run_snapshot():
         ),
         pipeline_config=RunPipeline(prompt_version="v2", tool_version="v2", model="model"),
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("allowed", [False, True])
+async def test_progress_expires_only_authorized_run_without_worker(monkeypatch, allowed):
+    """读取本人排队超时的原回执时即可结束等待；无权读取不更改状态。"""
+    queued = run_snapshot()
+    queued.status = "QUEUED"
+    expired = SimpleNamespace(status="FAILED")
+    service = object.__new__(RunService)
+    service.engine = Engine()
+    task = SimpleNamespace(conversation_id=queued.conversation_id, diagnosis_context_version=2)
+    authorize = AsyncMock(return_value=(None, SupportContext()))
+    service.access = SimpleNamespace(authorize=authorize)
+    monkeypatch.setattr(tasks, "task", AsyncMock(return_value=task))
+    monkeypatch.setattr(runs, "run", AsyncMock(side_effect=[queued, expired]))
+    expire = AsyncMock(return_value=1)
+    monkeypatch.setattr(runs, "expire", expire)
+    if allowed:
+        assert await service.authorized_context(actor(), queued.id) == (expired, 2)
+        assert expire.await_args.args[1:] == (queued.id,)
+        assert service.engine.committed
+    else:
+        authorize.side_effect = BusinessError(CommonErrorCode.FORBIDDEN)
+        with pytest.raises(BusinessError):
+            await service.authorized_context(actor(), queued.id)
+        expire.assert_not_awaited()
+    authorize.assert_awaited_once()
 
 
 @pytest.mark.asyncio

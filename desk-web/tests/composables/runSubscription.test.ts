@@ -104,6 +104,31 @@ describe('生成订阅的资源生命周期', () => {
       vi.useRealTimers()
     }
   })
+
+  it('断流超过十秒仍能沿原运行收到终态', async () => {
+    vi.useFakeTimers()
+    const fixture = setup()
+    try {
+      vi.mocked(subscribeRun).mockResolvedValue(false)
+      const start = Date.now()
+      vi.mocked(getRun).mockImplementation(
+        async () =>
+          ({
+            id: 'original',
+            status: Date.now() - start >= 15_000 ? 'SUCCEEDED' : 'RUNNING',
+          }) as Run,
+      )
+      const operation = fixture.follow('original', () => true)
+      await vi.advanceTimersByTimeAsync(15_000)
+      await operation
+      expect(fixture.options.snapshot).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'original', status: 'SUCCEEDED' }),
+      )
+    } finally {
+      fixture.scope.stop()
+      vi.useRealTimers()
+    }
+  })
   it('新订阅开始后，旧请求的finally和迟到事件不能覆盖新状态', async () => {
     const fixture = setup()
     const first = deferred<boolean>(),

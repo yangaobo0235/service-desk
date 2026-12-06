@@ -63,7 +63,9 @@ export function useRunSubscription(options: {
       if (live()) {
         streaming.value = false
         try {
-          for (let attempt = 0; attempt < 5 && live(); attempt++) {
+          // 流可能在长回答开始前就断开，覆盖后端最长三分钟的整轮预算。
+          const deadline = Date.now() + 185_000
+          while (live()) {
             const value = await getRun(id, signal)
             if (!live()) break
             if (!['QUEUED', 'RUNNING'].includes(value.status)) {
@@ -76,11 +78,13 @@ export function useRunSubscription(options: {
               executionPhase: value.executionPhase,
               iterationNumber: value.iterationNumber,
             })
-            if (attempt === 4)
+            if (Date.now() >= deadline) {
               options.notice(
                 '回答还在处理中。你可以点击“查看进度”获取最新结果。',
               )
-            else await waitForProgress(signal)
+              break
+            }
+            await waitForProgress(signal)
           }
         } catch (failure) {
           if (live()) options.failed(failure)

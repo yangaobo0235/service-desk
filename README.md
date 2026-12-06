@@ -127,6 +127,8 @@ uv run --locked pytest
 
 API默认监听127.0.0.1:26105，GET /health为进程探针；DESK_AI_ENVIRONMENT=prod关闭文档，DESK_AI_HTTP_HOST/PORT控制监听。构建AI制品使用 `uv run --locked python ../.github/scripts/build_ai.py --output ../.local/build/artifacts`，脚本在构建前生成合同并核对wheel内容，不在应用启动时生成类型。
 
+本机使用教学助手时，在 `desk-ai` 目录分别启动 `uv run --locked python -m servicedesk_ai` 和 `uv run --locked python -m servicedesk_ai.worker`。API 保存问题并提供进度订阅，worker 领取原运行并生成回答。IDEA 中对应两个 Python 模块运行配置，工作目录均为 `desk-ai`。知识上传后的索引消息另由 `servicedesk_ai.receiver` 接收。
+
 组件服务器已配置为192.168.23.66。Java将各应用src/main/resources/application-local.example.yml复制为同目录application-local.yml，分别填写本服务的空密码、密钥、本机回调IP及实际账号/桶名。以仓库根为工作目录，在IDEA将Active profiles留空（默认dev）或只填dev，直接运行所属启动类即连接所需组件；也可运行：
 
 ```shell

@@ -182,7 +182,7 @@ class RunReads:
         self, actor: VerifiedIdentity, identifier: str, *, require_sources: bool = False
     ) -> RunView:
         """风险撤回或撤权隐藏所有派生正文，依赖故障保留明确错误。"""
-        run = await self.service.authorized(actor, identifier)
+        run, current_version = await self.service.authorized_context(actor, identifier)
         hidden = False
         try:
             evidence = await self.evidence.verify(run, actor.actor)
@@ -193,16 +193,6 @@ class RunReads:
                 raise
             evidence = []
             hidden = True
-        current_version = None
-        if run.task_id:
-            async with self.engine.connect() as db:
-                task = await tasks.task(db, run.task_id)
-            _, external = await self.service.access.authorize(actor, task)
-            current_version = (
-                external.diagnosis_context_version
-                if run.context_manifest.ticket_id
-                else task.diagnosis_context_version
-            )
         async with self.engine.connect() as db:
             row = (
                 (

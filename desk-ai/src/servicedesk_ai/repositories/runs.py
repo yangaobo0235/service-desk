@@ -272,15 +272,18 @@ async def stop(
     return True
 
 
-async def expire(db: AsyncConnection) -> int:
-    """有界收敛过期运行，保留原身份及未知账目，不重置为QUEUED。"""
+async def expire(db: AsyncConnection, identifier: str | None = None) -> int:
+    """按数据库时间收敛过期运行；读取只核对本轮，worker 批量处理积压。"""
+    scope_filter = " AND id=:id" if identifier is not None else ""
     candidates = (
         await db.execute(
-            text("""
+            text(f"""
         SELECT id,status FROM ai_run WHERE status IN ('QUEUED','RUNNING')
+        {scope_filter}
         AND (deadline_at<=UTC_TIMESTAMP(6) OR (status='RUNNING' AND claim_until<=UTC_TIMESTAMP(6)))
         ORDER BY deadline_at,id LIMIT 20 FOR UPDATE SKIP LOCKED
-    """)
+    """),
+            {"id": identifier} if identifier is not None else {},
         )
     ).all()
     changed = 0

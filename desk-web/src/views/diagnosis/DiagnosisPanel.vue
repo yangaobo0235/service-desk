@@ -766,6 +766,16 @@ async function follow(value: Run, version: number) {
   await followRun(value.id, () => version === selection)
 }
 
+/** 受理回执已包含本轮问题，直接订阅；终态快照到达后再刷新历史和任务。 */
+async function showAcceptedRun(value: Run) {
+  current.value = value
+  if (['QUEUED', 'RUNNING'].includes(value.status)) {
+    void follow(value, selection)
+  } else {
+    await loadCurrent()
+  }
+}
+
 async function submitRun(continueSaved: boolean) {
   if (!conversation.value) throw new Error('请先创建或选择本人会话')
   if (mode.value !== 'CONSULT' && !task.value)
@@ -808,20 +818,8 @@ async function submitRun(continueSaved: boolean) {
   firstMessage.value = ''
   pending.value = null
   savedMessageId.value = null
-  current.value = value
   clearDraftSelection()
-
-  const version = selection
-  try {
-    await loadCurrent(version)
-  } finally {
-    if (
-      !signal.aborted &&
-      version === selection &&
-      ['QUEUED', 'RUNNING'].includes(value.status)
-    )
-      void follow(value, version)
-  }
+  await showAcceptedRun(value)
 }
 function recover() {
   void run(async () => {
@@ -832,10 +830,7 @@ function recover() {
     firstMessage.value = ''
     pending.value = null
     savedMessageId.value = null
-    current.value = value
-    await loadCurrent()
-    if (['QUEUED', 'RUNNING'].includes(value.status))
-      void follow(value, selection)
+    await showAcceptedRun(value)
   })
 }
 function refreshRun() {
